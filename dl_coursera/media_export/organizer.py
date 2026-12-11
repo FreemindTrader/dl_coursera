@@ -1060,6 +1060,7 @@ def export_certificate_library(
             grouped.setdefault(str(entry.get('course_slug') or ''), []).append(entry)
         for course_slug, entries in grouped.items():
             payload = manifest.replace_entries(payload, course_slug, entries)
+        payload['profile'] = profile.name
         manifest.save(output_dir, payload)
 
     jellyfin_report = None

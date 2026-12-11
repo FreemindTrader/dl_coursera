@@ -8,7 +8,7 @@ import xml.etree.ElementTree as ET
 from unittest import mock
 
 from dl_coursera import certificate
-from dl_coursera.media_export import artwork, jellyfin, organizer
+from dl_coursera.media_export import artwork, jellyfin, manifest, organizer
 from test.test_media_export import _write
 
 
@@ -36,6 +36,32 @@ def _jpeg(width, height):
         + b'\x01\x11\x00\x02\x11\x00\x03\x11\x00'
     )
     return b'\xff\xd8' + app0 + sof0
+
+
+def _webp_vp8x(width, height):
+    return (
+        b'RIFF'
+        + struct.pack('<I', 22)
+        + b'WEBP'
+        + b'VP8X'
+        + struct.pack('<I', 10)
+        + b'\x00\x00\x00\x00'
+        + (width - 1).to_bytes(3, 'little')
+        + (height - 1).to_bytes(3, 'little')
+    )
+
+
+def _webp_vp8l(width, height):
+    bits = (width - 1) | ((height - 1) << 14)
+    return (
+        b'RIFF'
+        + struct.pack('<I', 17)
+        + b'WEBP'
+        + b'VP8L'
+        + struct.pack('<I', 5)
+        + b'\x2f'
+        + struct.pack('<I', bits)
+    )
 
 
 def _course(slug, name, item_one, item_two):
@@ -307,6 +333,15 @@ class ArtworkTests(unittest.TestCase):
         self.assertEqual(artwork.image_size(landscape), (1280, 720))
         self.assertEqual(artwork.image_size(broken), (0, 0))
 
+        webp_vp8x = os.path.join(self.root, 'square.webp')
+        _write(webp_vp8x, _webp_vp8x(1024, 1024))
+        self.assertEqual(artwork.image_size(webp_vp8x), (1024, 1024))
+        self.assertTrue(artwork.suitable_poster(webp_vp8x))
+        webp_vp8l = os.path.join(self.root, 'lossless.webp')
+        _write(webp_vp8l, _webp_vp8l(1280, 720))
+        self.assertEqual(artwork.image_size(webp_vp8l), (1280, 720))
+        self.assertTrue(artwork.suitable_fanart(webp_vp8l))
+
         self.assertTrue(artwork.suitable_poster(square))
         self.assertFalse(artwork.suitable_poster(landscape))
         self.assertTrue(artwork.suitable_fanart(landscape))
@@ -334,6 +369,14 @@ class CertificateOrganizationTests(unittest.TestCase):
         self.output = os.path.join(self.root, 'Library')
         patchers = [
             mock.patch.object(organizer.validator, 'probe', side_effect=_probe),
+            mock.patch.object(
+                organizer.validator,
+                'validate_media',
+                return_value={'ok': True, 'errors': [], 'duration': 660.0},
+            ),
+            mock.patch.object(
+                organizer.validator, 'embedded_languages', return_value=set()
+            ),
             mock.patch.object(
                 organizer.artwork, 'extract_thumbnail', return_value='kept'
             ),
@@ -424,6 +467,21 @@ class CertificateOrganizationTests(unittest.TestCase):
         second = self._export()
         self.assertEqual(second['jellyfin']['nfo']['written'], 0)
         self.assertEqual(second['jellyfin']['nfo']['unchanged'], 7)
+
+    def test_full_export_records_profile_in_manifest(self):
+        result = organizer.export_certificate_library(
+            self.spec,
+            os.path.join(self.root, 'FullLibrary'),
+            certificate_payload=_certificate_payload(),
+            profile_name='jellyfin',
+            metadata_only=False,
+            generate_nfo=True,
+            download_artwork=False,
+        )
+        self.assertEqual(result['counts']['failures'], 0)
+        payload = manifest.load(os.path.join(self.root, 'FullLibrary'))
+        self.assertEqual(payload['profile'], 'jellyfin')
+        self.assertEqual(len(payload['entries']), 4)
 
     def test_offline_run_never_downloads_artwork(self):
         result = self._export()

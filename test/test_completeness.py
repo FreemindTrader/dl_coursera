@@ -373,5 +373,87 @@ class VerifyOnlyCliTests(unittest.TestCase):
             self.assertIn('complete=2', completed.stdout)
 
 
+class SpecAuditTests(unittest.TestCase):
+    def test_spec_audit_uses_spec_cache_and_skips_non_course_dirs(self):
+        import shutil
+
+        from dl_coursera_run import _audit_course_dirs
+
+        with tempfile.TemporaryDirectory() as tmp:
+            spec = os.path.join(tmp, 'spec')
+            course_one = build_course(spec, include_gaps=False)
+            target_one = os.path.join(spec, '01@demo-course')
+            os.replace(course_one, target_one)
+            shutil.rmtree(os.path.join(target_one, '.cache'))
+
+            payload_one = _metadata(include_gaps=False)
+            payload_two = _metadata(include_gaps=False)
+            payload_two.update(
+                {
+                    'id': 'course-2',
+                    'name': 'Second Course',
+                    'slug': 'second-course',
+                }
+            )
+            _write(
+                os.path.join(spec, '.cache', 'crawl.json'),
+                json.dumps(
+                    {
+                        'type': 'Spec',
+                        'id': 'spec-1',
+                        'name': 'Spec',
+                        'slug': 'spec',
+                        'courses': [payload_one, payload_two],
+                    }
+                ),
+            )
+
+            target_two = os.path.join(spec, '02@second-course')
+            _write(
+                os.path.join(
+                    target_two, '01@week-one', '01@lesson-a', '01@intro', '01@.mp4'
+                ),
+                b'MEDIA',
+            )
+            reading = os.path.join(
+                target_two, '01@week-one', '01@lesson-a', '01@reading'
+            )
+            _write(os.path.join(reading, '01@reading.mp3'), b'MP3')
+            _write(os.path.join(reading, 'my chart.png'), b'PNG')
+            _write(
+                os.path.join(reading, '01@reading.html'),
+                '<html><body><img src="my%20chart.png">'
+                '<audio src="01@reading.mp3"></audio></body></html>',
+            )
+            _write(os.path.join(spec, 'resource', 'jquery.js'), '// jquery')
+
+            code = _audit_course_dirs(spec, is_spec=True)
+            self.assertEqual(code, 0)
+
+            with open(
+                os.path.join(target_one, 'completeness-report.json'),
+                encoding='UTF-8',
+            ) as ifs:
+                report_one = json.load(ifs)
+            self.assertEqual(report_one['course']['title'], 'Demo Course')
+            self.assertEqual(report_one['total_items'], 2)
+            self.assertTrue(report_one['complete'])
+
+            with open(
+                os.path.join(target_two, 'completeness-report.json'),
+                encoding='UTF-8',
+            ) as ifs:
+                report_two = json.load(ifs)
+            self.assertEqual(report_two['course']['title'], 'Second Course')
+            self.assertEqual(report_two['total_items'], 2)
+            self.assertTrue(report_two['complete'])
+
+            self.assertFalse(
+                os.path.exists(
+                    os.path.join(spec, 'resource', 'completeness-report.json')
+                )
+            )
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -324,6 +324,48 @@ def _completeness_report_path(outdir, slug):
     return os.path.join(outdir, slug, 'completeness-report.json')
 
 
+def _spec_audit_targets(spec_dir):
+    """Map a specialization crawl cache to its downloaded child course dirs."""
+
+    cache = os.path.join(spec_dir, '.cache', 'crawl.json')
+    try:
+        with open(cache, encoding='UTF-8') as ifs:
+            payload = json.load(ifs)
+    except (OSError, ValueError):
+        return []
+    courses = payload.get('courses') if isinstance(payload, dict) else None
+    if not isinstance(courses, list):
+        return []
+    try:
+        children = sorted(
+            name
+            for name in os.listdir(spec_dir)
+            if os.path.isdir(os.path.join(spec_dir, name)) and not name.startswith('.')
+        )
+    except OSError:
+        return []
+
+    targets = []
+    for index, course in enumerate(courses):
+        if not isinstance(course, dict):
+            continue
+        prefix = '%02d@' % (index + 1)
+        match = next((name for name in children if name.startswith(prefix)), None)
+        slug = str(course.get('slug') or '')
+        if match is None and slug:
+            match = next(
+                (
+                    name
+                    for name in children
+                    if slug[:20].casefold() in name.casefold()
+                ),
+                None,
+            )
+        if match is not None:
+            targets.append((os.path.join(spec_dir, match), course))
+    return targets
+
+
 def _audit_course_dirs(course_dir, *, is_spec=False, cookies_file=None, report_path=None):
     """Audit one course, or every course of a specialization."""
 
@@ -337,18 +379,40 @@ def _audit_course_dirs(course_dir, *, is_spec=False, cookies_file=None, report_p
         )
         return code
 
+    from dl_coursera import completeness
+
     code = 0
-    for name in sorted(os.listdir(course_dir)):
-        path = os.path.join(course_dir, name)
-        if name.startswith('.') or not os.path.isdir(path):
-            continue
+    for path, course in _spec_audit_targets(course_dir):
+        name = os.path.basename(path)
         target = report_path
         if target:
             target = os.path.join(target, name + '.json')
         else:
             target = _completeness_report_path(course_dir, name)
+        inventory = None
+        slug = str(course.get('slug') or '')
+        if cookies_file and slug:
+            try:
+                inventory = completeness.fetch_inventory(cookies_file, slug)
+            except Exception as exc:
+                logging.warning(
+                    '[completeness] live inventory failed for %s (%s: %s); '
+                    'falling back to the crawl cache',
+                    slug,
+                    type(exc).__name__,
+                    exc,
+                )
+        if inventory is None:
+            inventory = completeness.inventory_from_payload(
+                course, fallback_title=name
+            )
+        cached = completeness.assets_from_payload(course)
         _, sub_code = _audit_download(
-            path, cookies_file=cookies_file, report_path=target
+            path,
+            cookies_file=None,
+            inventory=inventory,
+            cached=cached,
+            report_path=target,
         )
         code = code or sub_code
     return code
@@ -359,13 +423,14 @@ def _audit_download(
     *,
     cookies_file=None,
     report_path=None,
+    inventory=None,
+    cached=None,
 ):
     """Audit the finished download and never let a silent gap pass."""
 
     from dl_coursera import completeness
 
-    inventory = None
-    if cookies_file:
+    if inventory is None and cookies_file:
         try:
             inventory = completeness.fetch_inventory(
                 cookies_file, os.path.basename(os.path.normpath(course_dir))
@@ -380,6 +445,7 @@ def _audit_download(
     report, code = completeness.verify_and_report(
         course_dir,
         inventory=inventory,
+        cached=cached,
         report_path=report_path,
     )
     return report, code

@@ -27,7 +27,7 @@ def extension_for_path(path):
 
 
 def image_size(path):
-    """Return ``(width, height)`` for a PNG or JPEG image, else ``(0, 0)``."""
+    """Return ``(width, height)`` for a PNG, JPEG or WebP image, else ``(0, 0)``."""
 
     try:
         with open(naming.fs_path(path), 'rb') as ifs:
@@ -35,6 +35,8 @@ def image_size(path):
             if head[:8] == b'\x89PNG\r\n\x1a\n':
                 width, height = struct.unpack('>II', head[16:24])
                 return int(width), int(height)
+            if head[:4] == b'RIFF' and head[8:12] == b'WEBP':
+                return _webp_size(head, ifs)
             if head[:2] != b'\xff\xd8':
                 return 0, 0
             data = head + ifs.read()
@@ -55,6 +57,26 @@ def image_size(path):
             continue
         length = struct.unpack('>H', data[index + 2 : index + 4])[0]
         index += 2 + length
+    return 0, 0
+
+
+def _webp_size(head, ifs):
+    chunk = head[12:16]
+    if chunk == b'VP8X':
+        width = 1 + int.from_bytes(head[24:27], 'little')
+        height = 1 + int.from_bytes(head[27:30], 'little')
+        return width, height
+    if chunk == b'VP8 ':
+        data = head[20:30]
+        if len(data) < 10 or data[3:6] != b'\x9d\x01\x2a':
+            return 0, 0
+        width, height = struct.unpack('<HH', data[6:10])
+        return width & 0x3FFF, height & 0x3FFF
+    if chunk == b'VP8L':
+        if len(head) < 25 or head[20] != 0x2F:
+            return 0, 0
+        bits = int.from_bytes(head[21:25], 'little')
+        return (bits & 0x3FFF) + 1, ((bits >> 14) & 0x3FFF) + 1
     return 0, 0
 
 

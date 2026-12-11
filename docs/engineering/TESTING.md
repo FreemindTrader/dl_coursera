@@ -14,7 +14,7 @@ Repository: `FreemindTrader/dl_coursera` · Branch: `feature/jellyfin-nfo-and-ib
 
 | Command | Result |
 |---|---|
-| `python -m unittest discover -s test -t .` | `Ran 100 tests in 20.146s` — `OK (skipped=2)` |
+| `python -m unittest discover -s test -t .` | `Ran 102 tests in 19.508s` — `OK (skipped=2)` |
 | `python dl_coursera_run.py --help` | exit 0; lists the audio, media-export, Jellyfin and completeness flags |
 | `python -m compileall -q dl_coursera dl_coursera_run.py` | exit 0 |
 | `git diff --check` | exit 0; no whitespace errors |
@@ -39,6 +39,12 @@ Repository: `FreemindTrader/dl_coursera` · Branch: `feature/jellyfin-nfo-and-ib
 | Real FFmpeg mux language test | embedded `en` subtitle reports language `eng` |
 | `validation_second_lesson/verify_postprocess.py` (WhisperX venv) | `course-overview cues=69 coverage=1.000 unresolved=0 max_cue=6.00`; `about-this-optional-lesson cues=8 coverage=1.000 unresolved=0 max_cue=6.34` |
 | FFprobe audio-only MP4 | `265.944 / 265.944 s` and `29.376 / 29.376 s`, delta 0.0; h264 + mp3 |
+| Full certificate download (`ibm-rag-and-agentic-ai`, `--spec`, `--verify-download`) | exit 0 after `1h 9m 34s`; 358 tasks, 0 failed; 3.84 GiB = 110 MP4, 110 SRT, 110 HTML, 86 MP3, 52 PNG |
+| Offline spec audit (`--verify-only --spec`) | exit 0; 418 items: 220 complete, 0 partial, 0 missing, 42 unsupported, 156 access-restricted |
+| Certificate Jellyfin export | exit 0 after `2m 18s`; 110 episodes, 10 seasons, 121 NFO, 110 thumbnails, 0 conflicts |
+| Certificate export verification (`validation_ibm_jellyfin/verify.json`) | `ok=True`, 0 errors, 1 warning; 110/110 MKVs H.264 + AAC + SubRip; season counts 16, 8, 8, 6, 9, 16, 15, 14, 15, 3 |
+| Certificate artwork | show poster 600x600, fanart 1200x1200, 10/10 season posters 1200x1200 or 1024x1024 WebP, thumbnails 1280x720 |
+| Episode duration check | 109/110 exact; `S06E07` 0.761 s over its last subtitle cue, video/audio packets identical to source |
 
 ## Coverage notes
 
@@ -57,12 +63,15 @@ Repository: `FreemindTrader/dl_coursera` · Branch: `feature/jellyfin-nfo-and-ib
   statuses (`COMPLETE`/`PARTIAL`/`MISSING`/`UNSUPPORTED`/`ACCESS-RESTRICTED`), content
   counts, report JSON writing, default report location, and CLI exit codes.
 - Jellyfin/NFO tests cover XML escaping, integer `season`/`episode`/`runtime`, omitted
-  optional fields, idempotent generation, orphan/missing NFO detection, PNG/JPEG dimension
-  sniffing, poster/fanart/backdrop rules, byte-stable artwork copies, certificate
+  optional fields, idempotent generation, orphan/missing NFO detection, PNG/JPEG/WebP
+  dimension sniffing, poster/fanart/backdrop rules, byte-stable artwork copies, certificate
   organisation (certificate = show, course = season), certificate season order when a
-  middle course is missing, offline metadata-only runs (network calls forbidden), course
-  and module plots/tags/websites, certificate metadata parsing/order, and the CLI for both
-  organisation modes.
+  middle course is missing, manifest profile recording, offline metadata-only runs (network
+  calls forbidden), course and module plots/tags/websites, certificate metadata
+  parsing/order, and the CLI for both organisation modes.
+- `SpecAuditTests` cover the `--verify-only --spec` path: mapping the certificate-root crawl
+  cache to numbered child directories, per-course titles/counts, ignoring `resource/`, and
+  writing no report for non-course directories.
 - The full authenticated run used `validation_second_lesson/cookies.txt` (read-only) and
   wrote to `validation_coursera_completeness/full-run`; it did not modify the saved
   archive under `validation_second_lesson/out`.

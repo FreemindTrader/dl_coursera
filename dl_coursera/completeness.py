@@ -190,12 +190,20 @@ def cached_inventory(course_dir):
             source='cache',
             note='cannot read crawl.json: %s' % exc,
         )
+    return inventory_from_payload(
+        payload, fallback_title=os.path.basename(os.path.normpath(course_dir))
+    )
+
+
+def inventory_from_payload(payload, *, fallback_title=''):
+    """Build a cached inventory from one course payload (crawl or spec child)."""
+
     if not isinstance(payload, dict):
         payload = {}
     inventory = Inventory(
         course_id=str(payload.get('id') or ''),
         slug=str(payload.get('slug') or ''),
-        title=_clean(payload.get('name')) or os.path.basename(os.path.normpath(course_dir)),
+        title=_clean(payload.get('name')) or fallback_title,
         source='cache',
         note='cached metadata including items skipped by the crawler',
     )
@@ -254,14 +262,20 @@ def cached_assets(course_dir):
     """Map cached item ids to their advertised asset names and CML html."""
 
     path = os.path.join(course_dir, '.cache', 'crawl.json')
-    assets = {}
     if not os.path.isfile(path):
-        return assets
+        return {}
     try:
         with open(path, encoding='UTF-8') as ifs:
             payload = json.load(ifs)
     except (OSError, ValueError):
-        return assets
+        return {}
+    return assets_from_payload(payload)
+
+
+def assets_from_payload(payload):
+    """Map item ids to advertised asset names and CML html for one course."""
+
+    assets = {}
 
     def walk(node):
         if isinstance(node, dict):
@@ -541,11 +555,12 @@ def _check_lecture(item, item_dir, cached, course_dir):
     }
 
 
-def verify_course(course_dir, inventory):
+def verify_course(course_dir, inventory, *, cached=None):
     """Compare an inventory against files on disk and classify every item."""
 
     course_dir = os.path.abspath(course_dir)
-    cached = cached_assets(course_dir)
+    if cached is None:
+        cached = cached_assets(course_dir)
     entries = []
     for item in inventory.items:
         module_dir = _find_dir(course_dir, item.module_slug, item.module_index)
@@ -672,6 +687,7 @@ def verify_and_report(
     *,
     cookies_file=None,
     inventory=None,
+    cached=None,
     report_path=None,
     print_summary=True,
 ):
@@ -685,7 +701,7 @@ def verify_and_report(
             if cookies_file
             else cached_inventory(course_dir)
         )
-    report = verify_course(course_dir, inventory)
+    report = verify_course(course_dir, inventory, cached=cached)
     if report_path:
         os.makedirs(os.path.dirname(report_path) or '.', exist_ok=True)
         with open(report_path, 'w', encoding='UTF-8') as ofs:
