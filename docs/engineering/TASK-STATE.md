@@ -42,13 +42,13 @@ application playback and a full authenticated course run remain unverified.
 
 ## In progress
 
-- Local commits of implementation, tests, documentation and the engineering report.
+- Implementation, tests and documentation committed as `b7aa20a`; the engineering report
+  (`COURSERA_MEDIA_LIBRARY_INTEGRATION.md`) and this state update are committed next.
 
 ## Next executable step
 
-1. Commit the authorized paths on `feature/media-library-export`.
-2. Record the commit hash in the report.
-3. Do not push or open a pull request.
+1. Commit the report and task-state update on `feature/media-library-export`.
+2. Do not push or open a pull request.
 
 ## Blocked decisions required from owner
 

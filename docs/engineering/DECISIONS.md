@@ -11,7 +11,7 @@ Repository: `FreemindTrader/dl_coursera` · Branch: `feature/media-library-expor
 | Reuse rendered CML text for alignment. | User requirement forbids a second reading-text extraction pipeline. | `CML` items now carry `text`; `DLTaskGatherer.audio_manifest` |
 | Do not invent cue timings for untimed narration. | Live narration has no native timing data. Subtitle files are written only when alignment yields reliable timings. | Live investigation §C/E; `normalize_segments()` |
 | Use WhisperX lazily and optionally. | Ordinary downloads must not require PyTorch/WhisperX; CPU fallback is automatic. | `reading_audio.align_transcript()` |
-| Group aligned words into sentence-level cues. | User requirement: sentence-level default, word-level may remain internal. | `_sentences_from_words()` |
+| Group aligned words into clause-level cues within sentences. | Keeps cues readable while every word keeps its real timing. | `_cue_chunks()`; `test_long_sentence_splits_at_real_word_timings` |
 | Use H.264 static video + external subtitles in MP4. | SKYBOX target; subtitles must not be burned in. | `create_mp4()` |
 | Stream-copy MP3/AAC/ALAC into MP4; encode only when copy fails. | Keeps narration bit-exact and makes the MP4 duration equal the source; the standalone audio is still preserved. | `test_aac_audio_is_stream_copied`, `test_copy_failure_falls_back_to_aac` |
 | Invalidate crawl cache when `download_reading_audio` changes. | Old `crawl.pkl` files could otherwise omit narration URLs. | `_options_for_cache()` tests |
