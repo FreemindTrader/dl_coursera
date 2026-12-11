@@ -1,36 +1,38 @@
 # Testing evidence: reading narration
 
-Repository: `FreemindTrader/dl_coursera` · Branch: `master` · Base commit: `c4c60dd` · Date: 2026-12-11
+Repository: `FreemindTrader/dl_coursera` · Branch: `master` · Base commit: `035ec12` · Date: 2026-12-11
 
 ## Environment
 
 - Runtime/test Python: 3.14.6 on Windows.
 - FFmpeg/FFprobe: 9.0.2 full build, on `PATH`.
 - Optional alignment environment: isolated Python 3.12 venv at workspace `.venv-whisperx`,
-  `whisperx==3.8.6`, NLTK `punkt_tab` downloaded into that venv.
+  `whisperx==3.8.6`, NLTK `punkt_tab` downloaded into that venv. The CLI runtime
+  dependencies were installed into the same venv for the local integration check.
 
 ## Commands and verbatim results
 
 | Command | Result |
 |---|---|
-| `python -m compileall -q dl_coursera dl_coursera_run.py` | `compileall_exit=0` |
-| `python -m unittest discover -s test -t . -v` | `Ran 28 tests` — `OK (skipped=2)` |
-| `python dl_coursera_run.py --help` | exit 0; lists all six new CLI flags |
-| `git diff --check` | `diff_check_exit=0` |
-| `pip index versions whisperx` (Python 3.14) | `whisperx (3.2.0)`; newer versions excluded by Python bound |
-| `pip install --dry-run whisperx==3.2.0` (Python 3.14) | failed: `ctranslate2==4.4.0` has no Python 3.14 wheel |
-| `pip install whisperx==3.8.6` (Python 3.12 venv) | `Successfully installed ... whisperx-3.8.6` |
-| `nltk.downloader punkt_tab` into venv data dir | exit 0; unzipped `tokenizers/punkt_tab.zip` |
-| Real forced alignment of `audio.mp3` + `transcript.txt` | `segments 13`, first `0.06–4.32`, last `264.424–265.584`, max cue 221 chars, ~148 s CPU |
-| FFprobe on generated `Course Overview.mp4` | duration `265.944000`; streams `[('video','h264'),('audio','aac')]`; `has_subtitle_stream False` |
-| FFmpeg ASS render at t=2 s | exit 0; preview shows readable, wrapped, high-contrast bottom-centered text |
+| `python -m unittest discover -s test -t .` | `Ran 32 tests in 4.682s` — `OK (skipped=2)` |
+| `python dl_coursera_run.py --help` | exit 0; lists all six reading-audio CLI flags |
+| `git diff --check` | exit 0; no whitespace errors |
+| `validation_second_lesson/verify_postprocess.py` (WhisperX venv) | `course-overview cues=69 coverage=1.000 unresolved=0 max_cue=6.00`; `about-this-optional-lesson cues=8 coverage=1.000 unresolved=0 max_cue=6.34` |
+| `validation_second_lesson/local_cli_check.py` | production `_postprocess_reading_audio`; report/SRT/ASS/MP4 created, 8 cues, 2 max ASS lines, `text_identical true`, `has_AI true` |
+| FFprobe `course-overview.mp3` / `.mp4` | `265.944 / 265.944 s`, delta 0.0; h264 `265.920` + mp3 `265.944`; 5,546,064 B |
+| FFprobe `about-this-optional-lesson.mp3` / `.mp4` | `29.376 / 29.376 s`, delta 0.0; h264 `29.360` + mp3 `29.376`; 614,334 B |
+| SRT vs manifest transcript | lesson 1: 591 source words, all present after normalising `Certificate ,` to `Certificate,`; whitespace-stripped text identical. Lesson 2: 74/74 identical |
+| `validation_second_lesson/cue_coverage.json` | median word coverage 1.0 (min 0.6 / 0.667); median cue-start delta 0.085 s / 0.03 s; max 0.83 s / 0.17 s |
+| FFmpeg ASS render at begin/25/50/75/end | frames in `validation_second_lesson/render/<lesson>/`; at most two high-contrast lines inside the safe area |
 
 ## Coverage notes
 
-- 28 tests cover branch selection, signed-URL extension handling, audio task creation,
+- 32 tests cover branch selection, signed-URL extension handling, audio task creation,
   HTML audio player, cache invalidation, CLI flags, WhisperX mapping with a fake module,
-  confidence filtering, SRT/ASS writing and wrapping, and MP4 command construction.
-- One MP4 test creates a real FFmpeg tone MP3, packages it, and verifies video+audio streams.
+  all-word preservation with sentence-level confidence, unresolved reporting, SRT/ASS
+  writing and two-line wrapping, and MP4 command construction.
+- One MP4 test creates a real FFmpeg tone MP3, packages it, and verifies video+audio streams
+  and that the command stream-copies compatible audio.
 - Two authenticated API tests are skipped because `DL_COURSERA_COOKIES_BASE64` is unset.
 - Full authenticated Coursera CLI integration was not run. The real integration subset used
-  the previously downloaded narration and CML transcript from `live_investigation/poc/`.
+  saved narration and CML transcripts under `validation_second_lesson/`.

@@ -227,13 +227,15 @@ def _postprocess_reading_audio(
                 )
             else:
                 try:
-                    segments, paths = reading_audio.generate_subtitles(
+                    segments, paths, stats = reading_audio.generate_subtitles(
                         audio_path,
                         text,
                         output_base,
                         language=alignment_language,
                         device=alignment_device,
                         alignment_model=alignment_model,
+                        report_path=output_base + '.subtitle-report.json',
+                        return_stats=True,
                     )
                     logging.info(
                         '[reading-audio] wrote %d subtitle cues for %s: %s',
@@ -241,6 +243,21 @@ def _postprocess_reading_audio(
                         name,
                         ', '.join(paths),
                     )
+                    logging.info(
+                        '[reading-audio] alignment coverage %.1f%% '
+                        '(%d/%d words), max cue %.2fs',
+                        stats['coverage'] * 100,
+                        stats['timed_words'],
+                        stats['source_words'],
+                        stats['max_cue_duration'],
+                    )
+                    for unresolved in stats['unresolved_sentences']:
+                        logging.warning(
+                            '[reading-audio] unresolved text for %s (%s): %s',
+                            name,
+                            unresolved['reason'],
+                            unresolved['text'][:120],
+                        )
                 except Exception as exc:
                     logging.error(
                         '[reading-audio] subtitle generation failed for %s: %s: %s',

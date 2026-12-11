@@ -219,6 +219,13 @@ class TestCliIntegration(unittest.TestCase):
                 return_value=(
                     [{'start': 0.0, 'end': 1.0, 'text': 'Hello'}],
                     ('a.srt', 'a.ass'),
+                    {
+                        'coverage': 1.0,
+                        'timed_words': 2,
+                        'source_words': 2,
+                        'max_cue_duration': 1.0,
+                        'unresolved_sentences': [],
+                    },
                 ),
             ) as generate, patch.object(
                 reading_audio, 'create_mp4', return_value='a.mp4'
@@ -233,6 +240,11 @@ class TestCliIntegration(unittest.TestCase):
             generate.assert_called_once()
             self.assertEqual(
                 generate.call_args.args[0], audio
+            )
+            self.assertTrue(generate.call_args.kwargs['return_stats'])
+            self.assertEqual(
+                generate.call_args.kwargs['report_path'],
+                os.path.join(outdir, '01@course.subtitle-report.json'),
             )
             mp4.assert_called_once_with(
                 audio, os.path.join(outdir, '01@course.mp4')

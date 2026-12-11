@@ -67,7 +67,7 @@ Alternatively, you can download `dl_coursera` as a single executable from [https
    * `--quiz`: include quizzes
    * `--subtitles <languages>`: comma-separated subtitle language codes without spaces, e.g. `en,zh-CN`. Typical codes: `en`, `zh-CN`, `es`, `fr`, `de`, `pt-BR`, `ja`, `ko`, `ru`, `it`, `ar`, `hi`. Default: download the only available language; otherwise English if available.
    * `--download-reading-audio`: download narration audio for reading supplements and add an offline audio player to the reading HTML.
-   * `--generate-audio-subtitles`: generate external `.srt` and `.ass` files by forced alignment. Requires WhisperX and implies `--download-reading-audio`.
+   * `--generate-audio-subtitles`: generate external `.srt` and `.ass` files, plus a `.subtitle-report.json` coverage report, by forced alignment. Requires WhisperX and implies `--download-reading-audio`.
    * `--generate-audio-mp4`: package narration audio in a lightweight H.264 MP4 for SKYBOX. Requires FFmpeg and implies `--download-reading-audio`.
    * `--alignment-device <auto|cpu|cuda>`: forced-alignment device. Default: `auto` (CUDA when available, otherwise CPU).
    * `--alignment-language <code>`: forced-alignment language. Default: `en`.
@@ -91,9 +91,13 @@ dl_coursera --cookies cookies.txt --outdir output --generate-audio-mp4 slug
 ```
 
 `--generate-audio-subtitles` and `--generate-audio-mp4` imply `--download-reading-audio`.
-Subtitles are produced only when forced alignment yields reliable timestamps; low-confidence
-or unmatched passages are omitted rather than given invented timings. Coverage may therefore
-be partial when narration text contains navigation labels or other non-spoken material.
+Subtitles preserve every word of the reading transcript: alignment confidence never deletes
+text, and every cue time comes from a real word timing rather than an invented one. When a
+whole sentence cannot be aligned reliably, its words are listed as unresolved in
+`<basename>.subtitle-report.json` instead of being given guessed timings. Cues are split at
+clause punctuation into at most two lines of about 40 characters, keep a safe bottom margin,
+and last at most about 7 seconds. Each run writes `<basename>.subtitle-report.json` beside
+the SRT/ASS with sentence coverage, cue count, the longest cue and any unresolved sentences.
 Subtitles stay external — they are never burned into the MP4.
 
 For each narrated reading, related files share one sanitized basename and stay beside the
@@ -105,7 +109,14 @@ HTML, for example:
 01@Course Overview.mp4
 01@Course Overview.ass
 01@Course Overview.srt
+01@Course Overview.subtitle-report.json
 ```
+
+The MP4 is a 640x360 H.264 stream at 25 fps with the low-bitrate video track and the
+narration audio copied into the container, so its duration matches the narration audio
+exactly; AAC is used only when the source audio cannot be stream-copied. The MP3, MP4,
+ASS and SRT files share the same sanitized basename, so a player can pair them without any
+extra configuration.
 
 The HTML uses a relative path to the local audio file and remains readable when narration
 is unavailable. FFmpeg must be installed for MP4 generation. WhisperX is needed only for

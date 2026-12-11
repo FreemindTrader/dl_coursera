@@ -31,6 +31,29 @@ require it. Run the offline test suite with:
 $ python -m unittest discover -v
 ```
 
+## Subtitle and MP4 contract
+
+WhisperX alignment preprocesses the narration text and returns per-word scores. Keep these
+invariants when changing the post-processing:
+
+* Alignment confidence never removes transcript words. A whole sentence is marked
+  unresolved only when its mean word score is below `_MIN_SENTENCE_SCORE`; its words are
+  still reported, never silently dropped.
+* Cue boundaries use real word timings. Unaligned text is reported in
+  `<basename>.subtitle-report.json` rather than given a fabricated timestamp.
+* Cues split at clause punctuation, then hard-split at word boundaries, and stay within
+  `_MAX_CUE_CHARS` / `_MAX_CUE_DURATION`; text wraps to at most two lines.
+* `create_mp4` renders a 25 fps colour source that outlives the audio and relies on
+  `-shortest`, so the MP4 duration equals the narration duration. MP3/AAC/ALAC audio is
+  stream-copied; only a failed copy retries with AAC.
+* SRT, ASS, MP3 and MP4 always share the same sanitized basename.
+
+The offline suite mocks alignment and FFmpeg, so run a real lesson as well when changing
+this path, for example with the helper in `../validation_second_lesson/verify_postprocess.py`
+(uses an isolated WhisperX environment and `NLTK_DATA`) and confirm that
+`<basename>.subtitle-report.json`, the SRT/ASS files and the MP4 all appear and that the
+FFprobe durations of the MP3 and MP4 match.
+
 Build a source distribution and wheel with:
 
 ```
