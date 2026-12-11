@@ -1,6 +1,6 @@
-# Engineering decisions: reading narration
+# Engineering decisions: reading narration and media export
 
-Repository: `FreemindTrader/dl_coursera` · Branch: `master` · Base commit: `c4c60dd` · Date: 2026-12-11
+Repository: `FreemindTrader/dl_coursera` · Branch: `feature/media-library-export` · Base commit: `aed415a` · Date: 2026-12-11
 
 | Decision | Rationale | Evidence |
 |---|---|---|
@@ -13,7 +13,17 @@ Repository: `FreemindTrader/dl_coursera` · Branch: `master` · Base commit: `c4
 | Use WhisperX lazily and optionally. | Ordinary downloads must not require PyTorch/WhisperX; CPU fallback is automatic. | `reading_audio.align_transcript()` |
 | Group aligned words into sentence-level cues. | User requirement: sentence-level default, word-level may remain internal. | `_sentences_from_words()` |
 | Use H.264 static video + external subtitles in MP4. | SKYBOX target; subtitles must not be burned in. | `create_mp4()` |
-| Copy AAC/ALAC audio into MP4; encode MP3 to AAC. | MP4/SKYBOX compatibility while preserving the original file separately. | `create_mp4()` tests |
+| Stream-copy MP3/AAC/ALAC into MP4; encode only when copy fails. | Keeps narration bit-exact and makes the MP4 duration equal the source; the standalone audio is still preserved. | `test_aac_audio_is_stream_copied`, `test_copy_failure_falls_back_to_aac` |
 | Invalidate crawl cache when `download_reading_audio` changes. | Old `crawl.pkl` files could otherwise omit narration URLs. | `_options_for_cache()` tests |
-| Drop low-confidence WhisperX words and whole low-confidence passages. | Real alignment scored spoken passages ≥0.76 mean and non-spoken markup 0.38–0.42 mean; forced timings for markup would be misleading. | Alignment diagnostic; `test_whisperx_word_key_and_confidence_filter` |
-| Wrap ASS text at 60 characters and enable `WrapStyle: 0`. | FFmpeg render showed long unwrapped ASS dialogue was clipped horizontally. | `ass_preview_wrapped.png`; `test_ass_wraps_long_sentences` |
+| Keep every transcript word; judge confidence per sentence. | Dropping individual low-score words removed spoken text such as `AI` (score 0.427). Unreliable sentences are reported instead of timed. | `test_low_confidence_acronym_is_preserved`, `test_unresolved_sentence_is_reported_without_timing` |
+| Split cues at clause punctuation, cap 84 chars / 7 s, wrap to two lines of 42 chars. | Keeps VR subtitles readable without clipping and without dropping words. | `test_long_sentence_splits_at_real_word_timings`, `test_long_cue_wraps_to_at_most_two_lines` |
+| Implement media export as a separate read-only subsystem. | The archive is the authoritative educational copy; playback organization must not mutate it. | `media_export/organizer.py`; `test_output_inside_archive_is_rejected` |
+| One course = show, one module = season, one playable item = episode. | Matches Coursera structure and Plex/Jellyfin expectations; `--media-season-mode course` covers unusual courses. | `test_scan_uses_metadata_order_titles_and_duplicate_suffix` |
+| Prefer `.cache/crawl.json` titles and numeric `NN@` prefixes for order. | Alphabetical sorting loses module/lesson order and truncates titles. | `metadata.py`; real export uses authoritative module/lesson titles |
+| Derive names from the plan, not from existing destination listings. | Uniquifying against the filesystem renamed `S01E01 - Title` to `(2)` on every run and defeated incremental export. | `test_repeat_export_is_stable_and_incremental` |
+| Use a manifest fingerprint for incremental reuse and treat unknown differing files as conflicts. | Filenames alone cannot prove that a destination came from the same source; existing files must not be silently overwritten. | `manifest.fingerprint`; `test_conflict_preserves_existing_file_until_explicit_replace` |
+| SKYBOX uses the source container plus external ASS/SRT; Plex/Jellyfin embed subtitles in MKV. | SKYBOX must never burn subtitles; Plex/Jellyfin prefer embedded tracks. Stream copy avoids quality loss. | Real export: MP4+ASS/SRT vs MKV with two subtitle tracks |
+| Embed subtitles with MKVToolNix when available, otherwise FFmpeg; do not burn in. | mkvmerge is the cleanest muxer, but FFmpeg is more commonly installed. | `muxer.py`; fallback test and real FFmpeg mux |
+| Use `und` for subtitles without a language suffix. | Guessing a language would fabricate metadata; generated reading subtitles carry no language. | `subtitles.py` language parsing; Plex manifest `language: null` |
+| Copy the shared `resource/` tree once per show and rewrite only copied HTML. | Offline reading HTML otherwise loses KaTeX/jQuery dependencies; rewriting the archive would violate immutability. | Real export: 3 HTML refs checked, 0 missing; source unchanged |
+| Do not reuse code from `coursera-dl-plex-importer`. | The repository has no LICENSE file, so redistribution is not granted. Its documented behaviour was used as a functional reference only. | License inspection; `COURSERA_MEDIA_LIBRARY_INTEGRATION.md` |

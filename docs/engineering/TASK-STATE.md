@@ -1,58 +1,59 @@
 # Task state
 
-Repository: `FreemindTrader/dl_coursera` · Branch: `master` · Base commit: `035ec12` · Updated: 2026-12-11
+Repository: `FreemindTrader/dl_coursera` · Branch: `feature/media-library-export` · Base commit: `aed415a` · Updated: 2026-12-11
 
 ## Current objective
 
-Fix reading-subtitle quality and MP4 duration: preserve every transcript word, use only real
-word timings, report unresolved sentences instead of inventing cues, keep cues at one or two
-lines, and make the MP4 duration equal the narration duration. Document the behaviour and
-commit locally. No push is authorized.
+Add an optional, non-destructive media-library export subsystem to `dl_coursera`,
+integrating the useful behaviour of `coursera-dl-plex-importer` without copying its
+unlicensed code: SKYBOX (MP4 + external ASS/SRT), Plex and Jellyfin (MKV with embedded
+subtitles), seasons/episodes, assets, incremental/dry-run/conflict-safe exports, and
+export-only operation without Coursera authentication. Commit locally; no push.
 
 ## Completion state
 
-`TEST VERIFIED`. The offline suite passes, both real lessons were regenerated, and the
-production CLI post-processing path was run locally on one real lesson. A full authenticated
-course run and SKYBOX headset playback are not verified.
+`TEST VERIFIED`. 58 unit tests pass, all three profiles were exercised against the saved
+real course, and the source archive was proven unchanged. SKYBOX/Plex/Jellyfin
+application playback and a full authenticated course run remain unverified.
 
 ## Completed
 
-- Reading audio discovery via `fetchReadingAudio` and session `branchId`; original audio
-  download with relative HTML audio player; CLI flags and cache invalidation.
-- Subtitle pipeline keeps all transcript words. Confidence is evaluated per sentence
-  (`_MIN_SENTENCE_SCORE = 0.5`); individual low-score words are never deleted.
-- Cues split at clause punctuation then at word boundaries, capped at 84 characters and
-  7 s, wrapped to at most two lines; SRT and ASS both enforce the two-line limit with a
-  safe bottom margin.
-- `generate_subtitles` writes `<basename>.subtitle-report.json` with coverage, cue count,
-  longest cue and unresolved sentences; `_postprocess_reading_audio` logs those values.
-- `create_mp4` uses a 25 fps `640x360` colour source lasting `duration + 1.0 s`, relies on
-  `-shortest`, and stream-copies MP3/AAC/ALAC with an AAC fallback.
-- README, DEVELOPMENT, KNOWN-ISSUES and `COURSERA_SUBTITLE_QUALITY_REPORT.md` updated.
-- 32 unit tests pass: `Ran 32 tests / OK (skipped=2)`.
-- Real lesson regeneration: `course-overview` 69 cues, coverage 1.000, unresolved 0,
-  longest cue 6.00 s; `about-this-optional-lesson` 8 cues, coverage 1.000, unresolved 0,
-  longest cue 6.34 s.
-- SRT vs transcript: all words present; whitespace-stripped text identical (3618 and 396
-  characters). The only token difference is `Certificate ,` normalised to `Certificate,`.
-- MP4 durations exact: `265.944 / 265.944 s` (5,546,064 B) and `29.376 / 29.376 s`
-  (614,334 B); video h264 + audio mp3, no subtitle stream.
-- Local CLI integration (`local_cli_check.py` calling `_postprocess_reading_audio`):
-  report/SRT/ASS/MP4 created, 8 cues, max 2 ASS lines, duration delta 0.0, `AI` present.
-- Cue timing: median word coverage 1.0, median cue-start delta 0.085 s / 0.03 s, max 0.83 s
-  / 0.17 s.
+- New `dl_coursera/media_export/` package: metadata, naming, subtitles, profiles, muxer,
+  validator, assets, manifest, organizer, CLI.
+- One course = show, module = season (or `--media-season-mode course`), playable item =
+  episode, ordered from `.cache/crawl.json` with `NN@` prefix fallback.
+- SKYBOX profile: original container copied, external ASS/SRT, audio-only MP4 reused.
+- Plex/Jellyfin profiles: stream-copied MKV with embedded ASS/SRT; `und` when no language
+  is known; MKVToolNix preferred, FFmpeg fallback; no burn-in.
+- Assets: per-episode HTML/PDF/ZIP copies, shared `resource/` tree once per show, local
+  HTML links rewritten in copies only; verified 3 refs, 0 missing.
+- Incremental export via source fingerprints and `media-library.json`; stable names;
+  conflicts preserved; `--media-replace` explicit; hardlink mode with copy fallback;
+  dry-run writes nothing.
+- CLI: `--export-media-library`, `--media-export-only`, `--media-source`,
+  `--media-profile`, `--media-output`, `--media-dry-run`, `--media-copy-mode`,
+  `--media-embed-subtitles`, `--media-season-mode`, `--media-replace`. Export-only
+  bypasses login; `--cookies` and `slug` are optional in that mode.
+- README, DEVELOPMENT, ARCHITECTURE, DECISIONS, KNOWN-ISSUES and TESTING updated.
+- 58 tests pass: `Ran 58 tests / OK (skipped=2)`.
+- Real export: SKYBOX MP4+ASS/SRT, Plex/Jellyfin MKV with h264+mp3+ass+subrip, durations
+  `265.944` / `29.376 s`; second run reused both episodes; 105 source files unchanged.
+- Source attribution and licensing finding documented: no LICENSE file, code not reused.
 
 ## In progress
 
-- Nothing pending for this objective; the authorized local commit was made.
+- Local commits of implementation, tests, documentation and the engineering report.
 
 ## Next executable step
 
-1. No further local action unless the owner requests a change.
-2. Do not push or publish without explicit authorization.
+1. Commit the authorized paths on `feature/media-library-export`.
+2. Record the commit hash in the report.
+3. Do not push or open a pull request.
 
 ## Blocked decisions required from owner
 
-- Provide a valid cookies file or set `DL_COURSERA_COOKIES_BASE64` for a full authenticated
-  end-to-end Coursera run.
-- Provide SKYBOX headset time for final visual playback verification.
+- Provide a valid cookies file or `DL_COURSERA_COOKIES_BASE64` for a full authenticated
+  download+export run.
+- Provide Plex/Jellyfin/SKYBOX application access for actual library scan/playback tests.
+- Provide MKVToolNix time on a machine where `mkvmerge` is installed if that path must be
+  proven beyond unit tests.

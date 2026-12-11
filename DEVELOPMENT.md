@@ -54,6 +54,46 @@ this path, for example with the helper in `../validation_second_lesson/verify_po
 `<basename>.subtitle-report.json`, the SRT/ASS files and the MP4 all appear and that the
 FFprobe durations of the MP3 and MP4 match.
 
+## Media library export
+
+`dl_coursera/media_export/` is an independent, read-only consumer of a completed
+download. It must never write into the archive; `build_plan()` rejects an output directory
+inside the source.
+
+| Module | Responsibility |
+| --- | --- |
+| `metadata.py` | Read `.cache/crawl.json`, map `NN@` directories to module/lesson/item titles and order |
+| `naming.py` | Windows/SMB-safe components, byte-aware truncation, stable collision suffixes |
+| `subtitles.py` | Associate same-stem SRT/ASS/VTT files and derive language codes |
+| `assets.py` | Copy supplementary files, rewrite local links in copied HTML, preserve HTML dependencies |
+| `muxer.py` | Mux subtitles into MKV with `mkvmerge`, fall back to FFmpeg |
+| `validator.py` | FFprobe duration and stream-track checks |
+| `manifest.py` | Fingerprints, `media-library.json`, incremental lookup |
+| `organizer.py` | Plan/execute exports, conflicts, hardlinks, assets, seasons and episodes |
+| `cli.py` | `--media-*` arguments and export-only entry point |
+
+Design rules:
+
+* The archive is immutable. Copy or link into the media output; never move or rename
+  source files.
+* Names are generated from metadata, not existing destination listings, so repeated
+  exports are stable. Existing destinations are handled through the manifest, conflicts,
+  and `--media-replace`.
+* Media is stream-copied. MKV is created only when subtitles are embedded.
+* Optional tools are resolved at execution time; a normal download must not import or
+  require them.
+* `und` is used when a subtitle has no language suffix rather than guessing a language.
+
+Run the exporter tests (included in the normal suite):
+
+```
+$ python -m unittest test.test_media_naming test.test_media_muxer test.test_media_export test.test_media_cli -v
+```
+
+For real media, `../validation_media_export/validate_real_export.py` exercises all three
+profiles against a saved course and checks source immutability, durations, streams, HTML
+dependencies, and the incremental second run.
+
 Build a source distribution and wheel with:
 
 ```

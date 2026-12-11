@@ -1,50 +1,85 @@
-# Architecture: reading narration support
+# Architecture: reading narration and media-library export
 
-Repository: `FreemindTrader/dl_coursera` local checkout  
-Branch: `master` · base commit: `c4c60dd` · date: 2026-12-11
+Repository: `FreemindTrader/dl_coursera` local checkout
+Branch: `feature/media-library-export` · base commit: `aed415a` · date: 2026-12-11
 
-## Affected flow
+## Download flow
 
 1. **`dl_coursera_run.py`**
-   - New opt-in flags: `--download-reading-audio`, `--generate-audio-subtitles`,
+   - Reading-audio flags: `--download-reading-audio`, `--generate-audio-subtitles`,
      `--generate-audio-mp4`, plus alignment device/language/model options.
    - Subtitle/MP4 flags imply audio download.
-   - `_options_for_cache()` tracks `download_reading_audio` so a stale `crawl.pkl`
-     is not reused when narration support is enabled.
+   - `_options_for_cache()` tracks `download_reading_audio` so a stale `crawl.pkl` is not
+     reused when narration support is enabled.
    - After ordinary downloads, `_postprocess_reading_audio()` optionally generates
-     external subtitles and MP4 files. Failures are logged and do not remove HTML.
+     external subtitles, the coverage report, and the lightweight MP4.
+   - Media export flags run after downloads, or bypass crawl/login entirely with
+     `--media-export-only`.
 
 2. **`dl_coursera/Crawler.py` + `dl_coursera/define.py`**
-   - When audio download is enabled, the active course session's `branchId` is resolved
-     via `/api/onDemandSessions.v1/?q=byCourse`.
-   - Reading supplements are queried with GraphQL `fetchReadingAudio`; the returned
-     presigned URL is stored as `CourseMaterialSupplement['url_audio']`.
-   - CML text is retained on `CourseMaterialSupplementItemCML['text']` for later alignment.
-   - Absent audio/narration permission is a warning, not a crawl failure.
+   - The active course session's `branchId` is resolved via
+     `/api/onDemandSessions.v1/?q=byCourse`.
+   - Reading supplements use GraphQL `fetchReadingAudio`; the presigned URL is stored on
+     the supplement and is never written to reports or manifests.
+   - CML text is retained for alignment.
+   - Absent narration permission is a warning, not a crawl failure.
 
 3. **`dl_coursera/DLTaskGatherer.py` + `markup.py` + `template/supplement.html`**
-   - A download task is added for the original narration file in the same lesson
-     directory as the HTML.
-   - The HTML receives a relative `<audio controls preload="metadata" src="...">`
-     before the reading content. Without audio, the original page is unchanged.
-   - A manifest entry links audio path, HTML path, sanitized basename, reading text,
-     and lesson name for post-processing.
+   - The original narration file is downloaded beside the reading HTML.
+   - Downloader layout: `<course>/<NN@module>/<NN@lesson>/<NN@item>/<NN@.ext>`.
+   - The HTML receives a relative `<audio>` element; without audio the page is unchanged.
+   - A manifest entry links audio, HTML, basename, reading text, and lesson name.
 
 4. **`dl_coursera/reading_audio.py`**
-   - Lazy-loaded optional post-processing utilities.
-   - WhisperX forced alignment uses the existing CML text; no ASR transcription stage
-     replaces the supplied text. Only words with explicit timings become subtitle cues.
-   - Low-confidence words and passages are omitted, so non-spoken reading markup does
-     not receive fabricated timing.
-   - `write_srt()` and `write_ass()` create external subtitles; ASS text is wrapped and
-     styled for readable VR viewing.
-   - `create_mp4()` wraps audio in a static H.264 MP4 using FFmpeg. Compatible audio
-     (AAC/ALAC) is stream-copied; MP3 is encoded to AAC for broader MP4 compatibility.
+   - Lazy optional post-processing. WhisperX aligns the supplied CML text; no ASR stage
+     replaces it.
+   - Every transcript word is kept. Per-word confidence never deletes text; a whole
+     sentence is unresolved when its mean score is below `_MIN_SENTENCE_SCORE`.
+   - Unresolved sentences are listed in `<basename>.subtitle-report.json` and are not
+     assigned fabricated timings.
+   - Cues split at clause punctuation, stay within `84` characters / `7 s`, and wrap to at
+     most two lines. SRT and ASS are external; ASS uses a safe bottom margin.
+   - `create_mp4()` renders a 25 fps 640x360 colour source that outlasts the audio and
+     uses `-shortest`; MP3/AAC/ALAC audio is stream-copied with an AAC fallback.
      Subtitles are never burned in.
+
+## Media-library export
+
+`dl_coursera/media_export/` reads a finished archive and writes a separate library:
+
+```text
+dl_coursera/media_export/
+  metadata.py    crawl.json -> course/module/lesson/item titles and order
+  naming.py      Windows/SMB-safe names, byte-aware truncation, stable collisions
+  subtitles.py   same-stem SRT/ASS/VTT association and language codes
+  assets.py      supplementary copies, HTML dependency rewriting, shared resource/
+  muxer.py       mkvmerge preferred, FFmpeg fallback, stream copy only
+  validator.py   FFprobe duration and stream checks
+  manifest.py    fingerprints and media-library.json
+  organizer.py   scan, plan, conflicts, hardlinks, execute
+  cli.py         --media-* arguments, export-only discovery
+```
+
+Key contracts:
+
+* The downloaded archive is authoritative and immutable. The exporter only reads it and
+  refuses an output directory inside the source.
+* One course = show, one module = season, one playable item = episode
+  (`S01nn - Title`); `--media-season-mode course` collapses seasons.
+* `skybox` copies the source container and keeps external ASS/SRT. `plex`/`jellyfin`
+  embed subtitles in MKV and preserve video/audio streams by copy.
+* Names are derived from metadata and a plan-local used set, never from existing
+  destination names, so repeated exports are stable.
+* `media-library.json` supports incremental reuse and collision detection through source
+  fingerprints. A differing destination is a conflict unless `--media-replace` is given.
+* Assets are copied per episode under `Assets/SxxExx - Title/`; the shared `resource`
+  tree is copied once per show. HTML links are rewritten only in the copy.
+* MKVToolNix, FFmpeg/FFprobe, and WhisperX are optional and only touched when the
+  corresponding feature runs.
 
 ## Output contract
 
-Related files share one sanitized basename in the lesson directory, for example:
+Archive (unchanged):
 
 ```text
 01@Course Overview.html
@@ -52,6 +87,20 @@ Related files share one sanitized basename in the lesson directory, for example:
 01@Course Overview.mp4
 01@Course Overview.ass
 01@Course Overview.srt
+01@Course Overview.subtitle-report.json
 ```
 
-Existing video, SRT subtitle, PDF, quiz, reference, and playlist behavior is unchanged.
+SKYBOX library:
+
+```text
+Show Name/Season 01/S01E01 - Course Overview.mp4
+Show Name/Season 01/S01E01 - Course Overview.ass
+Show Name/Season 01/S01E01 - Course Overview.srt
+Show Name/Assets/S01E01 - Course Overview/...
+Show Name/Assets/_resources/resource/...
+media-library.json
+```
+
+Plex/Jellyfin library replaces the media with `S01E01 - Course Overview.mkv` containing
+the video, audio, and subtitle tracks. Existing video, PDF, quiz, reference, playlist,
+and narration behaviour is otherwise unchanged.

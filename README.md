@@ -72,6 +72,7 @@ Alternatively, you can download `dl_coursera` as a single executable from [https
    * `--alignment-device <auto|cpu|cuda>`: forced-alignment device. Default: `auto` (CUDA when available, otherwise CPU).
    * `--alignment-language <code>`: forced-alignment language. Default: `en`.
    * `--alignment-model <name>`: optional WhisperX alignment model override. Default: automatic for the language.
+   * `--export-media-library`, `--media-export-only`, `--media-profile`, `--media-output`, `--media-dry-run`, `--media-copy-mode`, `--media-embed-subtitles`, `--media-season-mode`, `--media-replace`: organize downloads into a SKYBOX, Plex, or Jellyfin library. See [Media Library Export](#media-library-export).
 
    ![](doc/run.png)
 
@@ -127,6 +128,98 @@ when CUDA is unavailable. WhisperX may also need `python -m nltk.downloader punk
 SKYBOX playback itself has not been verified on a headset. The MP4 is a conventional
 H.264 container with external ASS/SRT subtitles and should be tested in SKYBOX before
 relying on it for a course.
+
+## Media Library Export
+
+A downloaded course is the archive; the media library is a separate, playback-oriented
+copy. The exporter only reads the archive and never renames, moves, or deletes original
+files. It can run against existing downloads without Coursera cookies or network access.
+
+```
+# Preview a SKYBOX export of one course, then execute it
+python dl_coursera_run.py --media-export-only \
+    --media-source ../Coursera-Archive/my-course \
+    --media-profile skybox --media-output ../Coursera-Media --media-dry-run
+
+python dl_coursera_run.py --media-export-only \
+    --media-source ../Coursera-Archive/my-course \
+    --media-profile skybox --media-output ../Coursera-Media
+
+# Export every downloaded course under an archive root
+python dl_coursera_run.py --media-export-only --outdir ../Coursera-Archive \
+    --media-profile plex --media-output ../Coursera-Media
+
+# Export automatically after a normal download
+python dl_coursera_run.py --cookies cookies.txt --outdir ../Coursera-Archive \
+    --generate-audio-subtitles --generate-audio-mp4 \
+    --export-media-library --media-profile skybox my-course
+```
+
+Profiles:
+
+* `skybox` (default): copies the existing MP4/MKV unchanged and writes external ASS/SRT
+  files beside it, so nothing is burned in. Audio-only lessons reuse the lightweight MP4
+  produced by `--generate-audio-mp4`; the exporter does not run a second conversion
+  pipeline.
+* `plex`, `jellyfin`: mux media and subtitles into MKV by default. Streams are copied, not
+  re-encoded; MKVToolNix (`mkvmerge`) is preferred and FFmpeg is the fallback. When a
+  lesson has no subtitles, its original container is kept rather than converting it for
+  no reason. `--media-embed-subtitles` forces embedding for other profiles; pass it with
+  `plex`/`jellyfin` only to make the intent explicit.
+
+The library layout is:
+
+```
+Coursera-Media/
+  Develop Generative AI Applications Get Started/
+    Season 01/
+      S01E01 - Course Overview.mp4
+      S01E01 - Course Overview.ass
+      S01E01 - Course Overview.srt
+      S01E02 - About this Optional Lesson.mp4
+    Assets/
+      S01E01 - Course Overview/
+        01@course-overview.html
+        01@course-overview.mp3
+      _resources/resource/...
+  media-library.json
+```
+
+One Coursera course is one show, one module is one season, and each playable item is one
+episode (`S01E01 - Title`). Titles and ordering come from `.cache/crawl.json` when it
+exists; otherwise the numeric `NN@` prefixes and directory order are used. Use
+`--media-season-mode course` for courses where all lessons belong to one season.
+Supplementary files (HTML, PDF, ZIP, source code) are copied under `Assets/` and stay
+associated with their lesson. HTML is copied with its local audio and shared `resource/`
+dependencies, and relative links are rewritten only in the copy so offline playback keeps
+working; the original HTML is untouched.
+
+`media-library.json` records the course, module, lesson, season, episode, source path,
+exported paths, duration, stream codecs, subtitle languages, profile, status, source
+fingerprint, and validation result. Passwords and signed Coursera URLs are never written.
+
+Repeated exports are incremental: an unchanged source is reused, names stay stable, and
+a destination that exists but does not match the manifest is reported as a conflict and
+left untouched. `--media-replace` is the explicit opt-in that overwrites such files.
+`--media-copy-mode hardlink` hardlinks media when the filesystem supports it and falls back
+to copying. `--media-dry-run` prints the plan, conflicts, and estimated size without
+writing anything.
+
+FFmpeg/FFprobe are required for validation and for the Plex/Jellyfin fallback muxer.
+MKVToolNix is optional but preferred for muxing. WhisperX is not needed by the exporter;
+generate subtitles beforehand if the lessons do not already have them. Without a muxer,
+`plex`/`jellyfin` exports fail with a clear message instead of silently leaving subtitles
+external.
+
+The media organizer was inspired by the documented behaviour of
+[Joonas12334/coursera-dl-plex-importer](https://github.com/Joonas12334/coursera-dl-plex-importer)
+and upstream Issue #28. That repository has no license file, so its code was not reused;
+this implementation is independent. Plex, Jellyfin, Emby, and SKYBOX application playback
+and library scans have not been tested here.
+
+Known limitations: generated narration subtitles have no language code and are embedded
+as `und`; cross-page HTML links are not exported; and assets with a pre-existing name are
+kept rather than overwritten unless `--media-replace` is used.
 
 ## Note
 

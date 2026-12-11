@@ -22,6 +22,7 @@ from dl_coursera.Crawler import Crawler, login
 from dl_coursera.DLTaskGatherer import DLTaskGatherer
 from dl_coursera.Downloader import DownloaderBuiltin
 from dl_coursera.define import *
+from dl_coursera.media_export import cli as media_cli
 
 
 def _dir_cache(outdir, slug):
@@ -344,9 +345,10 @@ def main():
     )
     parser.add_argument(
         '--cookies',
-        required=True,
+        required=False,
+        default=None,
         metavar='COOKIES_FILE',
-        help='path of the cookies file',
+        help='path of the cookies file (not needed with --media-export-only)',
     )
     parser.add_argument(
         '--outdir', default='.', help="the output directory. Default: `.'"
@@ -407,12 +409,24 @@ def main():
         default=None,
         help='optional WhisperX alignment model name. Default: auto for the language.',
     )
+    media_cli.add_arguments(parser)
     parser.add_argument(
         '--version', action='version', version='%%(prog)s %s' % dl_coursera.app_version
     )
-    parser.add_argument('slug', help='slug of the specialization/course')
+    parser.add_argument(
+        'slug',
+        nargs='?',
+        help='slug of the specialization/course (optional with --media-export-only)',
+    )
 
     args = vars(parser.parse_args())
+    if args['media_export_only']:
+        args['export_media_library'] = True
+    else:
+        if not args['cookies']:
+            parser.error('--cookies is required unless --media-export-only is used')
+        if not args['slug']:
+            parser.error('slug is required unless --media-export-only is used')
     args['download_reading_audio'] = any(
         args[key]
         for key in (
@@ -421,6 +435,12 @@ def main():
             'generate_audio_mp4',
         )
     )
+
+    if args['media_export_only']:
+        logging.basicConfig(level=logging.INFO)
+        code = media_cli.run(args)
+        sys.stderr.flush()
+        sys.exit(code)
 
     latest_version = get_latest_app_version()
     current_version = get_current_app_version()
@@ -464,6 +484,12 @@ def main():
         alignment_language=args['alignment_language'],
         alignment_model=args['alignment_model'],
     )
+
+    if args['export_media_library']:
+        export_source = args['media_source'] or os.path.join(outdir, slug)
+        code = media_cli.run(args, source_dir=export_source)
+        if code:
+            logging.warning('[media-export] media library export completed with errors')
 
     sys.stderr.flush()
     print('Done :-)')

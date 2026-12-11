@@ -1,6 +1,6 @@
 # Known issues and limits
 
-Repository: `FreemindTrader/dl_coursera` · Branch: `master` · Base commit: `c4c60dd` · Date: 2026-12-11
+Repository: `FreemindTrader/dl_coursera` · Branch: `feature/media-library-export` · Base commit: `aed415a` · Date: 2026-12-11
 
 | Issue | Status | Detail / action |
 |---|---|---|
@@ -12,3 +12,9 @@ Repository: `FreemindTrader/dl_coursera` · Branch: `master` · Base commit: `c4
 | Presigned audio URLs expire | Mitigated | URLs are obtained during crawl and cached with the crawl result. If a saved cache is old enough for URLs to expire, remove `<outdir>/<slug>/.cache` and re-run. |
 | MP3 audio is stream-copied into the MP4 | Intentional trade-off | Copying the original MP3 keeps the narration bit-exact and makes the MP4 duration match the MP3 exactly. AAC is used only when FFmpeg cannot copy the source stream. The standalone MP3 is preserved. |
 | Signed URL refresh during download | Not implemented | Existing retry logic covers transient failures; expired URLs require a fresh crawl because no authenticated download-time refresh hook was added. |
+| Plex/Jellyfin/SKYBOX app playback and library scans not tested | Open | Exports were validated with FFprobe and extracted subtitle cues. Actual server scans, metadata agents, and headset playback require the applications. |
+| MKVToolNix is not installed here | Environment limitation | FFmpeg was used for real MKV muxing. The `mkvmerge` command is covered by unit tests but not executed in this environment. |
+| Generated narration subtitles have no language code | Accepted limitation | Reading text carries no language metadata; embedded tracks use `und` rather than guessing. Source subtitles such as `name.en.srt` map to `eng`. |
+| Cross-page HTML links are not exported | Accepted limitation | The exporter preserves direct media/CSS/JS dependencies of each HTML file; links to other HTML pages are logged and left out rather than copied with broken dependencies. |
+| Pre-existing assets are not fingerprinted | Accepted limitation | Media uses source fingerprints and the manifest. An asset that already exists is kept unless `--media-replace` is given; it is not reported as a conflict. |
+| Specialization directories use prefix matching | Accepted limitation | A specialization export expands child course directories by numeric prefix or slug fragment. Unusual layouts fall back to treating the specialization root as one course. |
