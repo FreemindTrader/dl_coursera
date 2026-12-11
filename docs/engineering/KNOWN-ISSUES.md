@@ -1,6 +1,6 @@
 # Known issues and limits
 
-Repository: `FreemindTrader/dl_coursera` · Branch: `fix/complete-coursera-supplements` · Base commit: `9014134` · Date: 2026-12-11
+Repository: `FreemindTrader/dl_coursera` · Branch: `feature/jellyfin-nfo-and-ibm-certificate` · Base commit: `0457d23` · Date: 2026-12-11
 
 | Issue | Status | Detail / action |
 |---|---|---|
@@ -22,3 +22,11 @@ Repository: `FreemindTrader/dl_coursera` · Branch: `fix/complete-coursera-suppl
 | Cross-page HTML links are not exported | Accepted limitation | The exporter preserves direct media/CSS/JS dependencies of each HTML file; links to other HTML pages are logged and left out rather than copied with broken dependencies. |
 | Pre-existing assets are not fingerprinted | Accepted limitation | Media uses source fingerprints and the manifest. An asset that already exists is kept unless `--media-replace` is given; it is not reported as a conflict. |
 | Specialization directories use prefix matching | Accepted limitation | A specialization export expands child course directories by numeric prefix or slug fragment. Unusual layouts fall back to treating the specialization root as one course. |
+| Coursera exposes no per-item description | External limitation | `onDemandCourseMaterialsItems.v2` returns `name`, `slug`, `timeCommitment` and `contentSummary` but no description. Episode `plot` is therefore empty; course and module plots are real. |
+| Course artwork is usually only 200x50 | External limitation | `brandingImage` is a 200x50 JPEG. The 1200x1200 `promoPhoto` is used instead; if it is missing, no poster is written rather than stretching the small image. |
+| Square artwork used as Jellyfin backdrop | Accepted trade-off | Coursera usually publishes no landscape course image. A 1200x1200 `promoPhoto` is used for `fanart.jpg`; Jellyfin scales it. |
+| Course-mode season posters are absent | Accepted limitation | Coursera has no per-module artwork. Reusing the course poster for every season would be misleading, so `artwork.missing` reports the gap. |
+| Old crawl caches lack NFO fields | Accepted limitation | Caches written before this change have no `description`, `partner`, `promoPhoto` or module description. Re-crawl to enrich; missing fields are omitted, not guessed. |
+| `validate_library` needs `require_media=False` for metadata-only libraries | By design | Metadata-only exports intentionally have episode NFOs without media. The default still treats unmatched NFOs as orphans for real media libraries. |
+| Jellyfin server scan/playback not tested | Open | NFO structure, numbering, pairing and image dimensions were validated locally; an actual Jellyfin scan requires a server and was not run here. |
+| Certificate logo is square | Accepted limitation | The certificate API exposes only a 600x600 PNG logo; it is used as the show poster and is large enough to meet the poster rule. |

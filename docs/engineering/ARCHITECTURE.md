@@ -1,7 +1,7 @@
 # Architecture: reading narration, media-library export and download completeness
 
 Repository: `FreemindTrader/dl_coursera` local checkout
-Branch: `fix/complete-coursera-supplements` · base commit: `9014134` · date: 2026-12-11
+Branch: `feature/jellyfin-nfo-and-ibm-certificate` · base commit: `0457d23` · date: 2026-12-11
 
 ## Download flow
 
@@ -52,16 +52,40 @@ Branch: `fix/complete-coursera-supplements` · base commit: `9014134` · date: 2
 
 ```text
 dl_coursera/media_export/
-  metadata.py    crawl.json -> course/module/lesson/item titles and order
+  metadata.py    crawl.json -> course/module/lesson/item titles, order, descriptions, IDs
   naming.py      Windows/SMB-safe names, byte-aware truncation, stable collisions
   subtitles.py   same-stem SRT/ASS/VTT association and language codes
   assets.py      supplementary copies, HTML dependency rewriting, shared resource/
   muxer.py       mkvmerge preferred, FFmpeg fallback, stream copy only
   validator.py   FFprobe duration and stream checks
   manifest.py    fingerprints and media-library.json
-  organizer.py   scan, plan, conflicts, hardlinks, execute
-  cli.py         --media-* arguments, export-only discovery
+  jellyfin.py    NFO builders, atomic writes, validate_nfo()/validate_library()
+  artwork.py     image dimension sniffing, poster/fanart rules, cached downloads, thumbnails
+  organizer.py   scan, plan, conflicts, hardlinks, execute; certificate/metadata-only plans
+  cli.py         --media-* and --jellyfin-* arguments, export-only discovery
 ```
+
+`dl_coursera/certificate.py` sits beside `Crawler.py`: it fetches the public Professional
+Certificate spec (ordered `courseIds`, descriptions, `partner`, `logo`, `promoPhoto`) and
+caches only that metadata in `<certificate>/.cache/certificate.json`.
+
+### Jellyfin metadata contract
+
+* `tvshow.nfo`, `Season NN/season.nfo` and `SxxEnn - Title.nfo` are serialised with
+  `xml.etree.ElementTree`; escaping is automatic and numeric fields are `int()`-coerced.
+* Course mode: course = show, module = season, playable item = episode.
+* Certificate mode: certificate = show, course = season. Season numbers come from the
+  certificate's `courseIds` order, not from a compacted list of downloaded folders.
+* Values come only from `crawl.json` and `certificate.json`; no generated prose. Missing
+  fields are omitted rather than guessed.
+* `uniqueid type="coursera"` uses the Coursera course/module/item ID.
+* Artwork: 1200x1200 `promoPhoto` for course posters/backdrops and certificate season
+  posters, 600x600 certificate logo for the certificate poster. 200x50 `brandingImage` is
+  rejected by size. Identical files are `unchanged`; differing files are conflicts.
+* `--jellyfin-metadata-only` skips media copy/mux and requires no Coursera access.
+  Thumbnails fall back to the archive source when the exported media does not exist.
+* `validate_library(show_dir, require_media=False)` validates metadata-only libraries
+  (episode NFOs without media) and always ignores `season.nfo` in orphan detection.
 
 ## Download completeness audit
 
@@ -132,3 +156,17 @@ media-library.json
 Plex/Jellyfin library replaces the media with `S01E01 - Course Overview.mkv` containing
 the video, audio, and subtitle tracks. Existing video, PDF, quiz, reference, playlist,
 and narration behaviour is otherwise unchanged.
+
+Jellyfin metadata adds:
+
+```text
+Show Name/tvshow.nfo
+Show Name/poster.jpg
+Show Name/fanart.jpg
+Show Name/Season 01/season.nfo
+Show Name/Season 01/S01E01 - Course Overview.nfo
+Show Name/Season 01/S01E01 - Course Overview-thumb.jpg
+```
+
+Certificate mode produces the same files with the certificate as `Show Name` and each
+course as one `Season NN`.

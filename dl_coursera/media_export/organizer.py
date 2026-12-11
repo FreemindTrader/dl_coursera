@@ -6,7 +6,19 @@ import re
 import shutil
 from dataclasses import dataclass, field
 
-from . import assets, manifest, metadata, muxer, naming, profiles, subtitles, validator
+from .. import certificate
+from . import (
+    artwork,
+    assets,
+    jellyfin,
+    manifest,
+    metadata,
+    muxer,
+    naming,
+    profiles,
+    subtitles,
+    validator,
+)
 
 MEDIA_EXTENSIONS = assets.MEDIA_EXTENSIONS
 _EXTENSION_PRIORITY = ['.mp4', '.mkv', '.webm', '.m4v', '.mov', '.avi']
@@ -25,6 +37,16 @@ class Episode:
     season: int
     episode: int
     subtitles: list
+    course_id: str = ''
+    course_title: str = ''
+    course_slug: str = ''
+    course_description: str = ''
+    item_id: str = ''
+    item_slug: str = ''
+    item_type: str = ''
+    item_description: str = ''
+    module_id: str = ''
+    module_description: str = ''
 
 
 @dataclass
@@ -283,6 +305,17 @@ def scan_episodes(source_dir, courses, season_mode='module'):
                         season=0,
                         episode=0,
                         subtitles=subtitles.discover(media_path),
+                        course_id=(course.course_id if course else ''),
+                        course_title=(course.title if course else ''),
+                        course_slug=(course.slug if course else ''),
+                        item_id=(item_meta.id if item_meta else ''),
+                        item_slug=(item_meta.slug if item_meta else ''),
+                        item_type=(item_meta.type if item_meta else ''),
+                        item_description=(item_meta.description if item_meta else ''),
+                        module_id=(module_meta.id if module_meta else ''),
+                        module_description=(
+                            module_meta.description if module_meta else ''
+                        ),
                     )
                 )
         module_episodes.sort(
@@ -352,12 +385,19 @@ def build_plan(
     season_mode='module',
     replace=False,
     existing=None,
+    fixed_season=None,
+    include_show_assets=True,
+    courses=None,
 ):
     profile = profiles.get(profile_name)
     embed = profile.resolved_embed(embed_subtitles)
     source_dir = os.path.abspath(source_dir)
-    courses = metadata.load_courses(source_dir)
+    if courses is None:
+        courses = metadata.load_courses(source_dir)
     episodes = scan_episodes(source_dir, courses, season_mode=season_mode)
+    if fixed_season is not None:
+        for episode in episodes:
+            episode.season = int(fixed_season)
     show = naming.sanitize_component(show_name, fallback='Coursera Course')
     show_dir = os.path.join(output_dir, show)
     plan = Plan(
@@ -378,31 +418,34 @@ def build_plan(
     allocator = assets.Allocator()
     show_asset_destinations = set()
 
-    for copy in assets.plan_resource_tree(source_dir, show_dir, allocator):
-        plan.show_assets.append(copy)
-        show_asset_destinations.add(
-            os.path.normcase(os.path.abspath(copy.destination))
-        )
-
-    module_asset_dirs = {}
-    for episode in episodes:
-        module_asset_dirs.setdefault((episode.season, episode.module_index), episode)
-    for (season, _module_index), episode in module_asset_dirs.items():
-        module_dir = os.path.join(
-            source_dir, os.path.dirname(episode.relative_source).split('/')[0]
-        )
-        destination = os.path.join(show_dir, 'Assets', 'Season %02d' % season)
-        for copy in assets.plan_loose_assets(module_dir, destination, allocator):
+    if include_show_assets:
+        for copy in assets.plan_resource_tree(source_dir, show_dir, allocator):
             plan.show_assets.append(copy)
             show_asset_destinations.add(
                 os.path.normcase(os.path.abspath(copy.destination))
             )
 
-    for copy in assets.plan_loose_assets(
-        source_dir, os.path.join(show_dir, 'Assets', 'Course'), allocator
-    ):
-        plan.show_assets.append(copy)
-        show_asset_destinations.add(os.path.normcase(os.path.abspath(copy.destination)))
+        module_asset_dirs = {}
+        for episode in episodes:
+            module_asset_dirs.setdefault((episode.season, episode.module_index), episode)
+        for (season, _module_index), episode in module_asset_dirs.items():
+            module_dir = os.path.join(
+                source_dir, os.path.dirname(episode.relative_source).split('/')[0]
+            )
+            destination = os.path.join(show_dir, 'Assets', 'Season %02d' % season)
+            for copy in assets.plan_loose_assets(module_dir, destination, allocator):
+                plan.show_assets.append(copy)
+                show_asset_destinations.add(
+                    os.path.normcase(os.path.abspath(copy.destination))
+                )
+
+        for copy in assets.plan_loose_assets(
+            source_dir, os.path.join(show_dir, 'Assets', 'Course'), allocator
+        ):
+            plan.show_assets.append(copy)
+            show_asset_destinations.add(
+                os.path.normcase(os.path.abspath(copy.destination))
+            )
 
     used_by_season = {}
     for episode in episodes:
@@ -504,6 +547,555 @@ def build_plan(
     return plan
 
 
+def _certificate_course_dirs(spec_dir, spec_courses, plan):
+    """Map each certificate course to its downloaded directory and order."""
+
+    try:
+        children = [
+            name
+            for name in os.listdir(naming.fs_path(spec_dir))
+            if os.path.isdir(naming.fs_path(os.path.join(spec_dir, name)))
+            and not name.startswith('.')
+            and name.casefold() not in _SCAN_IGNORES
+        ]
+    except OSError:
+        children = []
+
+    pairs = []
+    for index, course in enumerate(spec_courses):
+        match = None
+        for name in children:
+            if metadata.index_from_name(name) == index:
+                match = os.path.join(spec_dir, name)
+                break
+        if match is None and course.slug:
+            for name in children:
+                if course.slug[:20].casefold() in name.casefold():
+                    match = os.path.join(spec_dir, name)
+                    break
+        if match is None:
+            plan.warnings.append(
+                'course directory not found for %s'
+                % (course.slug or course.title or 'course %d' % (index + 1))
+            )
+            continue
+        pairs.append((index + 1, match, course))
+    return pairs
+
+
+def build_certificate_plan(
+    spec_dir,
+    output_dir,
+    *,
+    show_name,
+    certificate_payload,
+    profile_name='jellyfin',
+    embed_subtitles=None,
+    replace=False,
+    existing=None,
+):
+    """Plan one Professional Certificate show: course = season."""
+
+    profile = profiles.get(profile_name)
+    embed = profile.resolved_embed(embed_subtitles)
+    spec_dir = os.path.abspath(spec_dir)
+    output_dir = os.path.abspath(output_dir)
+    show = naming.sanitize_component(show_name, fallback='Coursera Certificate')
+    show_dir = os.path.join(output_dir, show)
+    plan = Plan(
+        source_dir=spec_dir,
+        output_dir=output_dir,
+        show_name=show,
+        show_dir=show_dir,
+        profile=profile.name,
+        embed=embed,
+        season_mode='course',
+    )
+    course_dirs = metadata.course_source_dirs(spec_dir)
+    if not course_dirs:
+        plan.warnings.append('no course directory found under %s' % spec_dir)
+        return plan
+    _ensure_output_separate(spec_dir, output_dir)
+    existing = existing or {}
+    spec_courses = metadata.load_courses(spec_dir)
+    course_pairs = _certificate_course_dirs(spec_dir, spec_courses, plan)
+    if not course_pairs:
+        plan.warnings.append('no certificate course directory found under %s' % spec_dir)
+        return plan
+
+    allocator = assets.Allocator()
+    planned_assets = set()
+    for copy in assets.plan_resource_tree(spec_dir, show_dir, allocator):
+        key = os.path.normcase(os.path.abspath(copy.destination))
+        if key not in planned_assets:
+            planned_assets.add(key)
+            plan.show_assets.append(copy)
+
+    for season, course_dir, course_meta in course_pairs:
+        sub = build_plan(
+            course_dir,
+            output_dir,
+            show_name=show,
+            profile_name=profile.name,
+            embed_subtitles=embed,
+            season_mode='course',
+            replace=replace,
+            existing=existing,
+            fixed_season=season,
+            include_show_assets=False,
+            courses=[course_meta] if course_meta else None,
+        )
+        for item in sub.episodes:
+            episode = item.episode
+            if course_meta is not None:
+                episode.course_id = course_meta.course_id
+                episode.course_title = course_meta.title
+                episode.course_slug = course_meta.slug
+                episode.course_description = course_meta.description
+            plan.episodes.append(item)
+        plan.conflicts.extend(sub.conflicts)
+        plan.warnings.extend(sub.warnings)
+
+        season_assets = os.path.join(show_dir, 'Assets', 'Season %02d' % season)
+        try:
+            module_names = [
+                name
+                for name in sorted(os.listdir(naming.fs_path(course_dir)))
+                if os.path.isdir(naming.fs_path(os.path.join(course_dir, name)))
+                and not name.startswith('.')
+                and name.casefold() not in _SCAN_IGNORES
+            ]
+        except OSError:
+            module_names = []
+        for module_name in module_names:
+            for copy in assets.plan_loose_assets(
+                os.path.join(course_dir, module_name), season_assets, allocator
+            ):
+                key = os.path.normcase(os.path.abspath(copy.destination))
+                if key not in planned_assets:
+                    planned_assets.add(key)
+                    plan.show_assets.append(copy)
+
+    if not plan.episodes:
+        plan.warnings.append('no playable media found under %s' % spec_dir)
+    return plan
+
+
+def _probe_minutes(path, ffprobe='ffprobe'):
+    if not os.path.isfile(naming.fs_path(path)):
+        return None
+    try:
+        duration = validator.probe(path, ffprobe=ffprobe)['duration']
+    except Exception:
+        return None
+    if not duration:
+        return None
+    return max(1, int(round(float(duration) / 60.0)))
+
+
+def _show_info(plan, courses, certificate_payload):
+    if certificate_payload:
+        tags = ['Coursera', 'Professional Certificate']
+        if certificate_payload.get('partner'):
+            tags.append(certificate_payload['partner'])
+        return jellyfin.ShowInfo(
+            title=certificate_payload.get('title') or plan.show_name,
+            description=certificate_payload.get('description', ''),
+            tagline=certificate_payload.get('tagline', ''),
+            studio=certificate_payload.get('partner', ''),
+            genres=['Education'],
+            tags=tags,
+            premiered=certificate_payload.get('premiered', ''),
+            unique_id=certificate_payload.get('id', ''),
+            website=certificate_payload.get('url', ''),
+        )
+
+    course = courses[0] if courses else None
+    tags = ['Coursera']
+    if course and course.partner:
+        tags.append(course.partner)
+    return jellyfin.ShowInfo(
+        title=(course.title if course and course.title else plan.show_name),
+        description=course.description if course else '',
+        studio=course.partner if course else '',
+        genres=['Education'],
+        tags=tags,
+        unique_id=course.course_id if course else '',
+        website=certificate.course_url(course.slug) if course and course.slug else '',
+    )
+
+
+def _season_infos(plan, certificate_payload, show_title=None):
+    grouped = {}
+    for item in plan.episodes:
+        grouped.setdefault(item.episode.season, []).append(item.episode)
+    by_slug = {}
+    if certificate_payload:
+        by_slug = {
+            course.get('slug'): course
+            for course in certificate_payload.get('courses') or []
+        }
+    seasons = []
+    for number in sorted(grouped):
+        first = grouped[number][0]
+        if certificate_payload:
+            course = by_slug.get(first.course_slug) or {}
+            seasons.append(
+                jellyfin.SeasonInfo(
+                    number=number,
+                    title=course.get('title') or first.course_title or (
+                        'Season %02d' % number
+                    ),
+                    description=course.get('description', ''),
+                    show_title=show_title or plan.show_name,
+                    unique_id=course.get('id', ''),
+                )
+            )
+        else:
+            seasons.append(
+                jellyfin.SeasonInfo(
+                    number=number,
+                    title=first.module_title or ('Season %02d' % number),
+                    description=first.module_description,
+                    show_title=show_title or plan.show_name,
+                    unique_id=first.module_id,
+                )
+            )
+    return seasons
+
+
+def _episode_infos(plan, *, show_title=None, ffprobe='ffprobe'):
+    episodes = []
+    for item in plan.episodes:
+        episode = item.episode
+        probe_path = item.media_destination
+        if not os.path.isfile(naming.fs_path(probe_path)):
+            probe_path = episode.source_media
+        runtime = _probe_minutes(probe_path, ffprobe=ffprobe)
+        website = certificate.lesson_url(
+            episode.course_slug, episode.item_type, episode.item_slug
+        )
+        info = jellyfin.EpisodeInfo(
+            season=episode.season,
+            number=episode.episode,
+            title=episode.title,
+            show_title=show_title or plan.show_name,
+            description=episode.item_description,
+            module_title=episode.module_title,
+            course_title=episode.course_title,
+            unique_id=episode.item_id,
+            runtime_minutes=runtime,
+            website=website,
+        )
+        episodes.append((info, item.media_destination))
+    return episodes
+
+
+def _artwork_cache_dir(source_dir):
+    return os.path.join(source_dir, '.cache', 'artwork')
+
+
+def _cached_artwork(cache_dir, key):
+    for extension in ('.png', '.jpg', '.jpeg', '.webp', '.bmp', '.gif'):
+        path = os.path.join(cache_dir, key + extension)
+        if os.path.isfile(naming.fs_path(path)):
+            return path
+    return None
+
+
+def _fetch_artwork(url, cache_dir, key, *, download):
+    cached = _cached_artwork(cache_dir, key)
+    if cached or not download or not url:
+        return cached
+    return artwork.cache_remote_image(url, cache_dir, key)
+
+
+def _jellyfin_artwork_sources(plan, certificate_payload, *, download_artwork):
+    cache_dir = _artwork_cache_dir(plan.source_dir)
+    sources = {
+        'poster': None,
+        'fanart': None,
+        'seasons': {},
+        'fallback': None,
+    }
+
+    def course_images(slug, poster_url, branding_url):
+        """Return ``(poster, branding)`` paths, downloading only what is needed."""
+
+        key = slug or 'course'
+        poster = _fetch_artwork(
+            poster_url,
+            cache_dir,
+            'course-%s-poster' % key,
+            download=download_artwork,
+        )
+        if poster and artwork.suitable_poster(poster):
+            return poster, None
+        branding = _fetch_artwork(
+            branding_url,
+            cache_dir,
+            'course-%s-branding' % key,
+            download=download_artwork,
+        )
+        return poster, branding
+
+    if certificate_payload:
+        logo = _fetch_artwork(
+            certificate_payload.get('logo_url'),
+            cache_dir,
+            'certificate',
+            download=download_artwork,
+        )
+        sources['poster'] = artwork.first_suitable(
+            [logo], artwork.suitable_poster
+        )
+        backdrops = []
+        for course in certificate_payload.get('courses') or []:
+            poster, branding = course_images(
+                course.get('slug'),
+                course.get('poster_url'),
+                course.get('logo_url'),
+            )
+            season_image = artwork.first_suitable(
+                [poster, branding], artwork.suitable_season_poster
+            )
+            if season_image:
+                sources['seasons'][int(course.get('order') or 0)] = season_image
+            backdrops.extend(path for path in (poster, branding) if path)
+        sources['fanart'] = artwork.first_suitable(
+            backdrops, artwork.suitable_backdrop
+        )
+        sources['fallback'] = sources['poster'] or sources['fanart']
+        return sources
+
+    courses = metadata.load_courses(plan.source_dir)
+    course = courses[0] if courses else None
+    if course is not None:
+        poster, branding = course_images(
+            course.slug,
+            course.poster_url,
+            course.logo_url,
+        )
+        candidates = [poster, branding]
+        sources['poster'] = artwork.first_suitable(
+            candidates, artwork.suitable_poster
+        )
+        sources['fanart'] = artwork.first_suitable(
+            candidates, artwork.suitable_backdrop
+        )
+    sources['fallback'] = sources['poster'] or sources['fanart']
+    return sources
+
+
+def _apply_jellyfin_artwork(
+    plan,
+    sources,
+    *,
+    dry_run=False,
+    replace=False,
+    ffmpeg='ffmpeg',
+    ffprobe='ffprobe',
+):
+    report = {
+        'poster': None,
+        'fanart': None,
+        'seasons': [],
+        'thumbnails': {'exported': 0, 'kept': 0, 'failed': 0, 'skipped': 0},
+        'missing': [],
+    }
+    if not sources.get('poster'):
+        report['missing'].append('poster')
+    if not sources.get('fanart'):
+        report['missing'].append('fanart')
+    if dry_run:
+        report['poster'] = sources.get('poster')
+        report['fanart'] = sources.get('fanart')
+        return report
+
+    for kind in ('poster', 'fanart'):
+        source = sources.get(kind)
+        if not source:
+            continue
+        extension = artwork.extension_for_path(source) or '.jpg'
+        destination = os.path.join(plan.show_dir, kind + extension)
+        status = artwork.copy_image(source, destination)
+        report[kind] = {'path': destination, 'status': status}
+        if status == 'conflict':
+            plan.warnings.append(
+                '%s artwork exists with different bytes: %s' % (kind, destination)
+            )
+
+    planned_seasons = {item.episode.season for item in plan.episodes}
+    for season in sorted(planned_seasons):
+        source = sources.get('seasons', {}).get(season)
+        if not source:
+            report['missing'].append('Season %02d poster' % season)
+            continue
+        extension = artwork.extension_for_path(source) or '.jpg'
+        destination = os.path.join(
+            plan.show_dir, 'Season %02d' % season, 'poster' + extension
+        )
+        status = artwork.copy_image(source, destination)
+        report['seasons'].append(
+            {'season': season, 'path': destination, 'status': status}
+        )
+
+    fallback_extension = '.jpg'
+    if sources.get('fallback'):
+        fallback_extension = artwork.extension_for_path(sources['fallback']) or '.jpg'
+    for item in plan.episodes:
+        episode = item.episode
+        destination = (
+            os.path.splitext(item.media_destination)[0] + '-thumb' + fallback_extension
+        )
+        if episode.item_type.casefold() == 'supplement' and sources.get('fallback'):
+            if os.path.exists(naming.fs_path(destination)):
+                report['thumbnails']['kept'] += 1
+                continue
+            status = artwork.copy_image(sources['fallback'], destination)
+            report['thumbnails']['exported' if status == 'exported' else 'kept'] += 1
+            continue
+        if not os.path.isfile(naming.fs_path(item.media_destination)):
+            if not os.path.isfile(naming.fs_path(episode.source_media)):
+                report['thumbnails']['skipped'] += 1
+                continue
+            status = artwork.extract_thumbnail(
+                episode.source_media,
+                os.path.splitext(item.media_destination)[0] + '-thumb.jpg',
+                ffmpeg=ffmpeg,
+                ffprobe=ffprobe,
+            )
+        else:
+            status = artwork.extract_thumbnail(
+                item.media_destination,
+                os.path.splitext(item.media_destination)[0] + '-thumb.jpg',
+                ffmpeg=ffmpeg,
+                ffprobe=ffprobe,
+            )
+        if status == 'failed':
+            report['thumbnails']['failed'] += 1
+        else:
+            report['thumbnails'][status] += 1
+    return report
+
+
+def _write_jellyfin_metadata(
+    plan,
+    certificate_payload,
+    *,
+    dry_run=False,
+    download_artwork=True,
+    replace=False,
+    ffmpeg='ffmpeg',
+    ffprobe='ffprobe',
+):
+    courses = metadata.load_courses(plan.source_dir)
+    show = _show_info(plan, courses, certificate_payload)
+    seasons = _season_infos(plan, certificate_payload, show_title=show.title)
+    episodes = _episode_infos(plan, show_title=show.title, ffprobe=ffprobe)
+    nfo = jellyfin.generate_jellyfin_metadata(
+        plan.show_dir, show, seasons, episodes, dry_run=dry_run
+    )
+    sources = _jellyfin_artwork_sources(
+        plan, certificate_payload, download_artwork=download_artwork
+    )
+    images = _apply_jellyfin_artwork(
+        plan,
+        sources,
+        dry_run=dry_run,
+        replace=replace,
+        ffmpeg=ffmpeg,
+        ffprobe=ffprobe,
+    )
+    return {'nfo': nfo, 'artwork': images, 'show': show, 'seasons': seasons}
+
+
+def export_certificate_library(
+    source_dir,
+    output_dir,
+    *,
+    certificate_payload,
+    profile_name='jellyfin',
+    embed_subtitles=None,
+    dry_run=False,
+    copy_mode='copy',
+    replace=False,
+    metadata_only=False,
+    generate_nfo=True,
+    download_artwork=True,
+    ffmpeg='ffmpeg',
+    ffprobe='ffprobe',
+):
+    """Export a Professional Certificate as one show with courses as seasons."""
+
+    if not certificate_payload or not certificate_payload.get('title'):
+        raise ValueError(
+            'certificate metadata is required for certificate organization; '
+            'run --fetch-certificate first'
+        )
+
+    output_dir = os.path.abspath(output_dir)
+    profile = profiles.get(profile_name)
+    payload = manifest.load(output_dir)
+    existing = manifest.index_entries(payload)
+    plan = build_certificate_plan(
+        source_dir,
+        output_dir,
+        show_name=certificate_payload['title'],
+        certificate_payload=certificate_payload,
+        profile_name=profile.name,
+        embed_subtitles=embed_subtitles,
+        replace=replace,
+        existing=existing,
+    )
+
+    result = {'plan': plan, 'entries': []}
+    if not dry_run and not metadata_only and plan.episodes:
+        result = execute_plan(plan, replace=replace, copy_mode=copy_mode)
+        plan.warnings.extend(
+            entry['error'] for entry in result['entries'] if entry.get('error')
+        )
+        grouped = {}
+        for entry in result['entries']:
+            grouped.setdefault(str(entry.get('course_slug') or ''), []).append(entry)
+        for course_slug, entries in grouped.items():
+            payload = manifest.replace_entries(payload, course_slug, entries)
+        manifest.save(output_dir, payload)
+
+    jellyfin_report = None
+    if generate_nfo and plan.episodes:
+        jellyfin_report = _write_jellyfin_metadata(
+            plan,
+            certificate_payload,
+            dry_run=dry_run,
+            download_artwork=download_artwork,
+            replace=replace,
+            ffmpeg=ffmpeg,
+            ffprobe=ffprobe,
+        )
+
+    return {
+        'source': os.path.abspath(source_dir),
+        'output': output_dir,
+        'profile': profile.name,
+        'dry_run': dry_run,
+        'metadata_only': metadata_only,
+        'plan': plan,
+        'entries': result['entries'],
+        'jellyfin': jellyfin_report,
+        'manifest': manifest.manifest_path(output_dir),
+        'counts': {
+            'shows': 1,
+            'episodes': len(plan.episodes),
+            'conflicts': len(plan.conflicts),
+            'failures': sum(
+                1 for entry in result['entries'] if entry.get('status') == 'failed'
+            ),
+        },
+    }
+
+
+
 def _atomic(source, destination, *, hardlink=False):
     """Copy or hardlink via a temporary name, then atomically replace."""
 
@@ -589,8 +1181,8 @@ def execute_plan(plan, *, replace=False, copy_mode='copy', ffprobe='ffprobe'):
             entry = dict(item.existing_entry or {})
             entry.update(
                 {
-                    'course_id': course_id,
-                    'course_title': plan.show_name,
+                    'course_id': episode.course_id or course_id,
+                    'course_title': episode.course_title or plan.show_name,
                     'course_slug': key[0],
                     'module_title': episode.module_title,
                     'lesson_title': episode.lesson_title,
@@ -733,8 +1325,8 @@ def execute_plan(plan, *, replace=False, copy_mode='copy', ffprobe='ffprobe'):
 
         entries.append(
             {
-                'course_id': course_id,
-                'course_title': plan.show_name,
+                'course_id': episode.course_id or course_id,
+                'course_title': episode.course_title or plan.show_name,
                 'course_slug': key[0],
                 'module_title': episode.module_title,
                 'lesson_title': episode.lesson_title,
@@ -790,6 +1382,11 @@ def export_library(
     dry_run=False,
     copy_mode='copy',
     replace=False,
+    generate_nfo=False,
+    metadata_only=False,
+    download_artwork=True,
+    ffmpeg='ffmpeg',
+    ffprobe='ffprobe',
 ):
     """Export one or more downloaded courses into a media library."""
 
@@ -814,7 +1411,8 @@ def export_library(
         )
         summary = plan.summary()
         result = {'plan': plan, 'entries': []}
-        if not dry_run and plan.episodes:
+        jellyfin_report = None
+        if not dry_run and not metadata_only and plan.episodes:
             result = execute_plan(
                 plan,
                 replace=replace,
@@ -834,22 +1432,34 @@ def export_library(
                 all_entries.extend(result['entries'])
         elif dry_run:
             plan.warnings.append('dry run: no files were written')
+        if generate_nfo and plan.episodes:
+            jellyfin_report = _write_jellyfin_metadata(
+                plan,
+                None,
+                dry_run=dry_run,
+                download_artwork=download_artwork,
+                replace=replace,
+                ffmpeg=ffmpeg,
+                ffprobe=ffprobe,
+            )
         shows.append(
             {
                 'summary': summary,
                 'plan': plan,
                 'entries': result.get('entries') or [],
+                'jellyfin': jellyfin_report,
             }
         )
 
     payload['profile'] = profile.name if shows else payload.get('profile')
-    if not dry_run and shows:
+    if not dry_run and not metadata_only and shows:
         manifest.save(output_dir, payload)
 
     return {
         'output': output_dir,
         'profile': profile.name,
         'dry_run': dry_run,
+        'metadata_only': metadata_only,
         'shows': shows,
         'manifest': manifest.manifest_path(output_dir),
         'entries': all_entries,

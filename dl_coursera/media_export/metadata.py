@@ -17,6 +17,8 @@ class ItemMeta:
     title: str
     slug: str
     type: str
+    id: str = ''
+    description: str = ''
 
 
 @dataclass
@@ -31,6 +33,8 @@ class ModuleMeta:
     title: str
     slug: str
     lessons: list[LessonMeta] = field(default_factory=list)
+    description: str = ''
+    id: str = ''
 
 
 @dataclass
@@ -39,6 +43,10 @@ class CourseMeta:
     slug: str
     course_id: str = ''
     modules: list[ModuleMeta] = field(default_factory=list)
+    description: str = ''
+    partner: str = ''
+    logo_url: str = ''
+    poster_url: str = ''
 
     def module(self, index):
         if index is None or index < 0 or index >= len(self.modules):
@@ -90,6 +98,8 @@ def _parse_items(payload):
                 title=_clean_title(raw.get('name')) or _clean_title(raw.get('slug')),
                 slug=str(raw.get('slug') or ''),
                 type=str(raw.get('type') or ''),
+                id=str(raw.get('id') or ''),
+                description=_clean_title(raw.get('description')),
             )
         )
     return items
@@ -116,6 +126,8 @@ def _parse_modules(payload):
                 title=_clean_title(raw.get('name')) or _clean_title(raw.get('slug')),
                 slug=str(raw.get('slug') or ''),
                 lessons=_parse_lessons(raw),
+                description=_clean_title(raw.get('description')),
+                id=str(raw.get('id') or ''),
             )
         )
     return modules
@@ -128,6 +140,10 @@ def _parse_course(payload):
         slug=str(payload.get('slug') or ''),
         course_id=str(payload.get('id') or ''),
         modules=_parse_modules(payload),
+        description=_clean_title(payload.get('description')),
+        partner=_clean_title(payload.get('partner')),
+        logo_url=str(payload.get('brandingImage') or payload.get('logo') or ''),
+        poster_url=str(payload.get('promoPhoto') or ''),
     )
 
 

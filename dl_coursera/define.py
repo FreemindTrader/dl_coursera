@@ -18,7 +18,7 @@ def URL_SPEC(slug):
 def URL_COURSE_1(slug):
     return (
         URL_ROOT
-        + '/api/onDemandCourses.v1?q=slug&slug={}&includes=instructorIds%2CpartnerIds%2C_links&fields=brandingImage%2CcertificatePurchaseEnabledAt%2Cpartners.v1(squareLogo%2CrectangularLogo)%2Cinstructors.v1(fullName)%2CoverridePartnerLogos%2CsessionsEnabledAt%2CdomainTypes%2CpremiumExperienceVariant%2CisRestrictedMembership'.format(
+        + '/api/onDemandCourses.v1?q=slug&slug={}&includes=instructorIds%2CpartnerIds%2C_links&fields=brandingImage%2CcertificatePurchaseEnabledAt%2Cdescription%2Cpartners.v1(squareLogo%2CrectangularLogo)%2Cinstructors.v1(fullName)%2CoverridePartnerLogos%2CsessionsEnabledAt%2CdomainTypes%2CpremiumExperienceVariant%2CisRestrictedMembership'.format(
             slug
         )
     )
@@ -185,6 +185,10 @@ class Course(MyDict):
         self['references'] = []
         self['workspaces'] = []
         self['skippedItems'] = []
+        self['description'] = None
+        self['partner'] = None
+        self['brandingImage'] = None
+        self['promoPhoto'] = None
 
 
 class CourseReference(MyDict):

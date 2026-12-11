@@ -1,6 +1,6 @@
 # Testing evidence: reading narration, media export and download completeness
 
-Repository: `FreemindTrader/dl_coursera` · Branch: `fix/complete-coursera-supplements` · Base commit: `9014134` · Date: 2026-12-11
+Repository: `FreemindTrader/dl_coursera` · Branch: `feature/jellyfin-nfo-and-ibm-certificate` · Base commit: `0457d23` · Date: 2026-12-11
 
 ## Environment
 
@@ -14,10 +14,15 @@ Repository: `FreemindTrader/dl_coursera` · Branch: `fix/complete-coursera-suppl
 
 | Command | Result |
 |---|---|
-| `python -m unittest discover -s test -t .` | `Ran 83 tests in 15.547s` — `OK (skipped=2)` |
-| `python dl_coursera_run.py --help` | exit 0; lists the audio, media-export and completeness flags |
+| `python -m unittest discover -s test -t .` | `Ran 100 tests in 20.146s` — `OK (skipped=2)` |
+| `python dl_coursera_run.py --help` | exit 0; lists the audio, media-export, Jellyfin and completeness flags |
 | `python -m compileall -q dl_coursera dl_coursera_run.py` | exit 0 |
 | `git diff --check` | exit 0; no whitespace errors |
+| Metadata-only Jellyfin export (real course archive) | exit 0; `20 NFO written`, `16` thumbnails, `poster=yes fanart=yes` |
+| Second metadata-only run | `0 NFO written, 20 unchanged`; `0 exported, 16 kept` |
+| `jellyfin.validate_library(show, require_media=False)` | `ok=True`, 16 episodes, 16 episode NFOs, 0 errors |
+| Artwork dimensions | poster/fanart 1200x1200; thumbnail 1280x720 JPEG |
+| Certificate CLI (fixture spec, offline) | exit 0; 2 seasons, 4 episodes, 7 NFO files |
 | Full authenticated download + `--verify-download` | exit 0 after `9m 56s`; 16 MP4, 16 SRT, 15 MP3, 17 HTML, 2 PNG, 598 MB; 0 failed tasks, 0 `.part` files |
 | Live audit of the full run | `items=44 complete=33 partial=0 missing=0 unsupported=8 restricted=3` |
 | Offline audit of the same archive (no cookies) | identical totals, `inventory=cache` |
@@ -51,6 +56,13 @@ Repository: `FreemindTrader/dl_coursera` · Branch: `fix/complete-coursera-suppl
   preservation, atomic `.part` downloads, percent-decoded local references, per-item
   statuses (`COMPLETE`/`PARTIAL`/`MISSING`/`UNSUPPORTED`/`ACCESS-RESTRICTED`), content
   counts, report JSON writing, default report location, and CLI exit codes.
+- Jellyfin/NFO tests cover XML escaping, integer `season`/`episode`/`runtime`, omitted
+  optional fields, idempotent generation, orphan/missing NFO detection, PNG/JPEG dimension
+  sniffing, poster/fanart/backdrop rules, byte-stable artwork copies, certificate
+  organisation (certificate = show, course = season), certificate season order when a
+  middle course is missing, offline metadata-only runs (network calls forbidden), course
+  and module plots/tags/websites, certificate metadata parsing/order, and the CLI for both
+  organisation modes.
 - The full authenticated run used `validation_second_lesson/cookies.txt` (read-only) and
   wrote to `validation_coursera_completeness/full-run`; it did not modify the saved
   archive under `validation_second_lesson/out`.

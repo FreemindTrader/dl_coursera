@@ -568,6 +568,22 @@ class Crawler:
             _ = d['elements'][0]
             course['name'] = _['name']
             course['id'] = _['id']
+            course['description'] = _.get('description')
+            course['brandingImage'] = _.get('brandingImage')
+            course['promoPhoto'] = _.get('promoPhoto')
+
+            partners = {
+                str(partner.get('id')): partner.get('name')
+                for partner in (d.get('linked', {}).get('partners.v1') or [])
+                if partner.get('name')
+            }
+            partner_ids = _.get('partnerIds') or []
+            if isinstance(partner_ids, str):
+                partner_ids = [partner_ids]
+            for partner_id in partner_ids:
+                if partners.get(str(partner_id)):
+                    course['partner'] = partners[str(partner_id)]
+                    break
 
             assert course['slug'] == _['slug']
 
@@ -647,6 +663,7 @@ class Crawler:
                 module = CourseMaterialModule(
                     id_=_['id'], name=_['name'], slug=_['slug']
                 )
+                module['description'] = _.get('description')
 
                 for id_ in _['lessonIds']:
                     lesson = id2lesson.get(id_)

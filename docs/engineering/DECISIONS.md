@@ -1,6 +1,6 @@
 # Engineering decisions: reading narration, media export and download completeness
 
-Repository: `FreemindTrader/dl_coursera` · Branch: `fix/complete-coursera-supplements` · Base commit: `9014134` · Date: 2026-12-11
+Repository: `FreemindTrader/dl_coursera` · Branch: `feature/jellyfin-nfo-and-ibm-certificate` · Base commit: `0457d23` · Date: 2026-12-11
 
 | Decision | Rationale | Evidence |
 |---|---|---|
@@ -33,3 +33,14 @@ Repository: `FreemindTrader/dl_coursera` · Branch: `fix/complete-coursera-suppl
 | Write downloads to `.part` and rename on success. | A failed or interrupted transfer must not leave a truncated asset that looks downloaded; the next run repairs it. | `DownloaderBuiltin._dl()`; `test_interrupted_stream_leaves_no_partial_file` |
 | Report unsupported, locked and skipped items instead of dropping them. | The user must be able to find labs, coach items and quizzes online even when they cannot be downloaded. | `course['skippedItems']`; `test_unsupported_items_keep_title_type_and_reason` |
 | Exit non-zero on download failures and incomplete audits. | Printing `Done :-)` after losing assets is a silent data-loss signal; a non-zero exit makes the gap visible to users and scripts. | `dl_coursera_run.main()`; `VerifyOnlyCliTests` |
+| Generate Jellyfin NFO only from cached Coursera metadata, never from a language model. | The requirement forbids guessed metadata; every plot/title must be traceable to Coursera. | `jellyfin.py`; `metadata.py`; `certificate.py` |
+| Use `xml.etree.ElementTree` and `int()` coercion for NFO. | Automatic XML escaping and integer-safe `season`/`episode`/`runtime`/`seasonnumber` prevent malformed libraries. | `test_show_season_episode_xml_is_escaped_and_integer_sanitized` |
+| Keep certificate metadata in a separate `.cache/certificate.json`. | Certificate fields do not belong in the crawl structure and must be fetchable once without re-crawling; signed URLs and cookies must never be cached. | `certificate.write_cache`; `test_cache_roundtrip_contains_only_metadata` |
+| Certificate mode maps certificate = show, course = season. | It preserves the professional-certificate relationship Coursera publishes and matches the requested Jellyfin layout. | `build_certificate_plan`; `test_certificate_show_with_courses_as_seasons` |
+| Season numbers follow certificate `courseIds` order, not downloaded-folder order. | If one course is missing, compacted numbering would silently move later courses into the wrong season. | `_certificate_course_dirs`; `test_missing_course_keeps_certificate_season_order` |
+| Prefer the 1200x1200 `promoPhoto` and reject the 200x50 `brandingImage` for posters. | The only course image used by the library would otherwise be unreadably small; live API confirms both fields. | `artwork.suitable_poster`; `COURSERA_JELLYFIN_NFO_REPORT.md` |
+| Accept a large square image as a backdrop fallback. | Coursera usually publishes no landscape course art; a real 1200x1200 image is better than no backdrop and is not fabricated. | `artwork.suitable_backdrop`; live sample `fanart.jpg` 1200x1200 |
+| Copy artwork byte-for-byte and report differing destinations as conflicts. | Consistent with media policy: never silently overwrite user files; identical bytes are `kept`. | `artwork.copy_image`; `test_copy_image_is_byte_stable` |
+| Make metadata-only export a first-class mode. | Users may want a browsable Jellyfin index before downloading gigabytes of media, and validation must work offline. | `--jellyfin-metadata-only`; `test_metadata_only_jellyfin_export_needs_no_network_or_media` |
+| Fall back to archive media for thumbnails in metadata-only mode. | The exported media does not exist yet, but the archive source does; skipping thumbnails would leave the NFO incomplete for no reason. | `_apply_jellyfin_artwork`; live sample 16 thumbnails |
+| `validate_library(require_media=False)` for metadata-only libraries. | Otherwise every episode NFO is reported as an orphan in a valid metadata-only export; `season.nfo` must never count as an orphan. | `jellyfin.validate_library`; `test_validate_library_reports_missing_and_orphan_nfo` |

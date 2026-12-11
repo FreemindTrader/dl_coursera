@@ -69,8 +69,16 @@ inside the source.
 | `muxer.py` | Mux subtitles into MKV with `mkvmerge`, fall back to FFmpeg |
 | `validator.py` | FFprobe duration and stream-track checks |
 | `manifest.py` | Fingerprints, `media-library.json`, incremental lookup |
-| `organizer.py` | Plan/execute exports, conflicts, hardlinks, assets, seasons and episodes |
-| `cli.py` | `--media-*` arguments and export-only entry point |
+| `jellyfin.py` | Jellyfin NFO builders, atomic writes, `validate_nfo()` and `validate_library()` |
+| `artwork.py` | PNG/JPEG size sniffing, poster/fanart/backdrop rules, cached image downloads, FFmpeg thumbnails |
+| `organizer.py` | Plan/execute exports, conflicts, hardlinks, assets, seasons and episodes; certificate and metadata-only planning |
+| `cli.py` | `--media-*`, `--jellyfin-*` and `--fetch-certificate` arguments, export-only entry point |
+
+`dl_coursera/certificate.py` fetches and caches public Professional Certificate metadata
+(ordered courses, descriptions, logo and `promoPhoto`). Certificate organisation requires
+both the spec crawl cache and `.cache/certificate.json`; the cache never stores cookies or
+signed URLs. Course mode maps a course to a show and modules to seasons; certificate mode
+maps a certificate to a show and courses to seasons, keeping the certificate's own order.
 
 Design rules:
 
@@ -87,8 +95,14 @@ Design rules:
 Run the exporter tests (included in the normal suite):
 
 ```
-$ python -m unittest test.test_media_naming test.test_media_muxer test.test_media_export test.test_media_cli -v
+$ python -m unittest test.test_media_naming test.test_media_muxer test.test_media_export test.test_media_cli test.test_jellyfin_nfo -v
 ```
+
+Jellyfin/NFO tests are fixture-based and offline. They patch FFprobe/FFmpeg, so they run
+without real media; `organizer.artwork.cache_remote_image` is patched to fail in offline
+tests, proving that metadata-only runs make no network request. For a live sample that
+exercises real descriptions and the 1200x1200 `promoPhoto`, use the commands in
+`COURSERA_JELLYFIN_NFO_REPORT.md` against a downloaded archive.
 
 For real media, `../validation_media_export/validate_real_export.py` exercises all three
 profiles against a saved course and checks source immutability, durations, streams, HTML

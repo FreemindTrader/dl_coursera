@@ -4,6 +4,7 @@ import json
 import logging
 import os
 
+from .. import certificate
 from . import metadata, organizer, profiles
 
 
@@ -65,6 +66,45 @@ def add_arguments(parser):
         action='store_true',
         help='replace existing differing destinations instead of reporting conflicts',
     )
+    group.add_argument(
+        '--generate-jellyfin-nfo',
+        action='store_true',
+        help='write Jellyfin NFO metadata for the exported library',
+    )
+    group.add_argument(
+        '--jellyfin-organization',
+        choices=['course', 'certificate'],
+        default='course',
+        help=(
+            'course: one show per course, seasons are modules (default). '
+            'certificate: one show per Professional Certificate, seasons are courses.'
+        ),
+    )
+    group.add_argument(
+        '--jellyfin-metadata-only',
+        action='store_true',
+        help=(
+            'write NFO and artwork only; do not copy, mux or remux media and '
+            'do not require Coursera access'
+        ),
+    )
+    group.add_argument(
+        '--jellyfin-artwork',
+        choices=['auto', 'off'],
+        default='auto',
+        help=(
+            'auto: reuse cached artwork and download known public artwork URLs. '
+            'off: use cached artwork only.'
+        ),
+    )
+    group.add_argument(
+        '--fetch-certificate',
+        action='store_true',
+        help=(
+            'fetch and cache Professional Certificate metadata, then exit; '
+            'requires --cookies and the certificate slug'
+        ),
+    )
     return group
 
 
@@ -77,8 +117,16 @@ def _output_dir(args):
 def run(args, source_dir=None):
     """Run the exporter and print a concise report. Returns a process code."""
 
+    profile_name = args.get('media_profile') or 'skybox'
+    organization = args.get('jellyfin_organization') or 'course'
+    metadata_only = bool(args.get('jellyfin_metadata_only'))
+    generate_nfo = bool(args.get('generate_jellyfin_nfo')) or (
+        profile_name == 'jellyfin'
+    ) or metadata_only
+    download_artwork = (args.get('jellyfin_artwork') or 'auto') != 'off'
+
     media_args = {
-        'profile_name': args.get('media_profile') or 'skybox',
+        'profile_name': profile_name,
         'season_mode': args.get('media_season_mode') or 'module',
         'embed_subtitles': args.get('media_embed_subtitles'),
         'dry_run': bool(args.get('media_dry_run')),
@@ -88,6 +136,43 @@ def run(args, source_dir=None):
     output_dir = _output_dir(args)
     if source_dir is None and args.get('media_source'):
         source_dir = args['media_source']
+
+    if organization == 'certificate':
+        source = source_dir or (
+            os.path.join(args.get('outdir') or '.', args['slug'])
+            if args.get('slug')
+            else None
+        )
+        if not source or not os.path.isdir(source):
+            logging.error(
+                '[media-export] certificate source directory not found: %s', source
+            )
+            return 1
+        certificate_payload = certificate.load_cache(source)
+        if not certificate_payload:
+            logging.error(
+                '[media-export] no certificate metadata in %s; run '
+                '--fetch-certificate first',
+                source,
+            )
+            return 1
+        certificate_args = dict(media_args)
+        certificate_args.pop('season_mode', None)
+        result = organizer.export_certificate_library(
+            source,
+            output_dir,
+            certificate_payload=certificate_payload,
+            metadata_only=metadata_only,
+            generate_nfo=generate_nfo,
+            download_artwork=download_artwork,
+            **certificate_args,
+        )
+        _print_certificate_report(result)
+        if result['counts']['failures']:
+            return 1
+        if not result['plan'].episodes:
+            return 1
+        return 0
 
     if source_dir is not None:
         sources = metadata.course_source_dirs(source_dir)
@@ -106,7 +191,14 @@ def run(args, source_dir=None):
         )
         return 1
 
-    result = organizer.export_library(sources, output_dir, **media_args)
+    result = organizer.export_library(
+        sources,
+        output_dir,
+        generate_nfo=generate_nfo,
+        metadata_only=metadata_only,
+        download_artwork=download_artwork,
+        **media_args,
+    )
     _print_report(result)
 
     failures = result['counts']['failures']
@@ -132,23 +224,34 @@ def _print_report(result):
             for warning in summary['warnings']:
                 print('    warning: %s' % warning)
             continue
-        print(
-            '  %s: %d episode(s), %d new, %d reused, %d muxed, '
-            '%d external subtitle(s), %d asset(s)'
-            % (
-                summary['show'],
-                episodes,
-                operations['new_media'],
-                operations['unchanged'],
-                operations['muxed'],
-                operations['external_subtitles'],
-                operations['assets'],
+        if result.get('metadata_only'):
+            print(
+                '  %s: %d episode(s) [metadata only]'
+                % (summary['show'], episodes)
             )
-        )
-        print(
-            '    estimated new data: %.1f MiB; conflicts: %d'
-            % (operations['estimated_bytes'] / (1024 * 1024), operations['conflicts'])
-        )
+        else:
+            print(
+                '  %s: %d episode(s), %d new, %d reused, %d muxed, '
+                '%d external subtitle(s), %d asset(s)'
+                % (
+                    summary['show'],
+                    episodes,
+                    operations['new_media'],
+                    operations['unchanged'],
+                    operations['muxed'],
+                    operations['external_subtitles'],
+                    operations['assets'],
+                )
+            )
+            print(
+                '    estimated new data: %.1f MiB; conflicts: %d'
+                % (
+                    operations['estimated_bytes'] / (1024 * 1024),
+                    operations['conflicts'],
+                )
+            )
+        if show.get('jellyfin'):
+            _print_jellyfin(show['jellyfin'])
         if operations['conflicts']:
             for conflict in summary['conflicts']:
                 print(
@@ -178,4 +281,66 @@ def _print_report(result):
             ensure_ascii=False,
         ))
     else:
+        print('Media manifest: %s' % result['manifest'])
+
+
+def _print_jellyfin(report):
+    nfo = report.get('nfo') or {}
+    artwork = report.get('artwork') or {}
+    print(
+        '    jellyfin: %d NFO written, %d unchanged; poster=%s fanart=%s'
+        % (
+            nfo.get('written', 0),
+            nfo.get('unchanged', 0),
+            'yes' if artwork.get('poster') else 'missing',
+            'yes' if artwork.get('fanart') else 'missing',
+        )
+    )
+    thumbnails = artwork.get('thumbnails') or {}
+    if thumbnails:
+        print(
+            '    thumbnails: %d exported, %d kept, %d failed'
+            % (
+                thumbnails.get('exported', 0),
+                thumbnails.get('kept', 0),
+                thumbnails.get('failed', 0),
+            )
+        )
+    missing = artwork.get('missing') or []
+    if missing:
+        print('    artwork missing: %s' % ', '.join(missing[:6]))
+
+
+def _print_certificate_report(result):
+    mode = 'DRY RUN' if result['dry_run'] else (
+        'metadata only' if result['metadata_only'] else 'export'
+    )
+    plan = result['plan']
+    print(
+        'Media library %s: profile=%s output=%s'
+        % (mode, result['profile'], result['output'])
+    )
+    print(
+        '  %s: %d episode(s), %d season(s)'
+        % (plan.show_name, len(plan.episodes), len(plan.summary()['seasons']))
+    )
+    if result['metadata_only']:
+        print(
+            '    conflicts: %d; failures: %d'
+            % (result['counts']['conflicts'], result['counts']['failures'])
+        )
+    else:
+        print(
+            '    new media: %d; conflicts: %d; failures: %d'
+            % (
+                plan.summary()['operations']['new_media'],
+                result['counts']['conflicts'],
+                result['counts']['failures'],
+            )
+        )
+    if result.get('jellyfin'):
+        _print_jellyfin(result['jellyfin'])
+    for warning in plan.warnings:
+        print('    warning: %s' % warning)
+    if not result['dry_run']:
         print('Media manifest: %s' % result['manifest'])

@@ -553,6 +553,31 @@ def main():
         )
     )
 
+    if args['fetch_certificate']:
+        from dl_coursera import certificate
+
+        if not args['cookies']:
+            parser.error('--cookies is required with --fetch-certificate')
+        if not args['slug']:
+            parser.error('slug is required with --fetch-certificate')
+        logging.basicConfig(level=logging.INFO)
+        outdir = args['outdir']
+        slug = args['slug']
+        certificate_dir = os.path.join(outdir, slug)
+        payload = certificate.fetch_and_cache(
+            slug, certificate_dir, cookies_file=args['cookies']
+        )
+        print(
+            'Certificate metadata: %s (%d course(s)) -> %s'
+            % (
+                payload['title'],
+                len(payload['courses']),
+                certificate.cache_path(certificate_dir),
+            )
+        )
+        sys.stderr.flush()
+        sys.exit(0)
+
     if args['media_export_only']:
         logging.basicConfig(level=logging.INFO)
         code = media_cli.run(args)
@@ -598,6 +623,31 @@ def main():
         args['quiz'],
         args['download_reading_audio'],
     )
+
+    if (
+        args['export_media_library']
+        and args['spec']
+        and args['jellyfin_organization'] == 'certificate'
+    ):
+        from dl_coursera import certificate
+
+        certificate_dir = os.path.join(outdir, slug)
+        if certificate.load_cache(certificate_dir) is None:
+            try:
+                payload = certificate.fetch_and_cache(
+                    slug, certificate_dir, cookies_file=args['cookies']
+                )
+                logging.info(
+                    '[certificate] cached metadata for %s (%d course(s))',
+                    payload['title'],
+                    len(payload['courses']),
+                )
+            except Exception as exc:
+                logging.warning(
+                    '[certificate] cannot fetch certificate metadata: %s: %s',
+                    type(exc).__name__,
+                    exc,
+                )
 
     dl_tasks, audio_manifest = gather_dl_tasks(
         outdir,
