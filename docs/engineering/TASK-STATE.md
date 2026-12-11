@@ -49,12 +49,13 @@ archive audited offline without cookies gives identical totals.
 
 ## In progress
 
-- Commit the implementation, tests, docs and report on `fix/complete-coursera-supplements`.
+- Implementation, tests, docs and the completeness report were committed locally as
+  `2fd93c8` on `fix/complete-coursera-supplements`.
 
 ## Next executable step
 
-1. Review `git status`, stage only the files listed above, and commit locally.
-2. Do not push or open a pull request.
+1. Do not push or open a pull request without explicit authorization.
+2. Re-run `--verify-only` after any future download to re-check the archive.
 
 ## Blocked decisions required from owner
 
