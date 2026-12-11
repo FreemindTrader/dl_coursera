@@ -12,7 +12,7 @@ Commit locally; no push.
 
 ## Completion state
 
-`INTEGRATION VERIFIED`. 82 unit tests pass, and a full authenticated download of
+`INTEGRATION VERIFIED`. 83 unit tests pass, and a full authenticated download of
 `develop-generative-ai-applications-get-started` finished with exit code `0` and a live
 audit of `items=44 complete=33 partial=0 missing=0 unsupported=8 restricted=3`. The same
 archive audited offline without cookies gives identical totals.
@@ -38,7 +38,7 @@ archive audited offline without cookies gives identical totals.
 
 ## Verification evidence
 
-- `python -m unittest discover -s test -t .` → `Ran 82 tests in 15.669s`, `OK (skipped=2)`.
+- `python -m unittest discover -s test -t .` → `Ran 83 tests in 15.547s`, `OK (skipped=2)`.
 - `python -m compileall -q dl_coursera dl_coursera_run.py` → exit 0.
 - `git diff --check` → exit 0.
 - Full authenticated run → exit 0 after `9m 56s`; 16 MP4, 16 SRT, 15 MP3, 17 HTML, 2 PNG,

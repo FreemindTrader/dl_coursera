@@ -14,7 +14,7 @@ Repository: `FreemindTrader/dl_coursera` · Branch: `fix/complete-coursera-suppl
 
 | Command | Result |
 |---|---|
-| `python -m unittest discover -s test -t .` | `Ran 82 tests in 15.669s` — `OK (skipped=2)` |
+| `python -m unittest discover -s test -t .` | `Ran 83 tests in 15.547s` — `OK (skipped=2)` |
 | `python dl_coursera_run.py --help` | exit 0; lists the audio, media-export and completeness flags |
 | `python -m compileall -q dl_coursera dl_coursera_run.py` | exit 0 |
 | `git diff --check` | exit 0; no whitespace errors |

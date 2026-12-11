@@ -55,7 +55,7 @@ Environment: Windows, Python 3.14.6, FFmpeg 9.0.2. Cookies from
 
 | Command | Result |
 |---|---|
-| `python -m unittest discover -s test -t .` | `Ran 82 tests in 15.669s` — `OK (skipped=2)` |
+| `python -m unittest discover -s test -t .` | `Ran 83 tests in 15.547s` — `OK (skipped=2)` |
 | `python -m compileall -q dl_coursera dl_coursera_run.py` | exit 0 |
 | `git diff --check` | exit 0 |
 | Full authenticated download + audit (see command below) | exit 0 after `9m 56s`; no failed tasks; no `.part` files left |

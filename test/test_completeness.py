@@ -204,6 +204,28 @@ class CachedInventoryTests(unittest.TestCase):
             self.assertEqual(inventory.items, [])
             self.assertEqual(inventory.source, 'cache')
 
+    def test_cached_quiz_keeps_its_content_type(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            course = build_course(tmp)
+            path = os.path.join(course, '.cache', 'crawl.json')
+            with open(path, encoding='UTF-8') as ifs:
+                payload = json.load(ifs)
+            payload['modules'][0]['lessons'][0]['items'].append(
+                {
+                    'type': 'Quiz',
+                    'id': 'quiz-2',
+                    'name': 'Practice quiz',
+                    'slug': 'practice-quiz',
+                    'items': [],
+                    'contentType': 'ungradedAssignment',
+                }
+            )
+            with open(path, 'w', encoding='UTF-8') as ofs:
+                json.dump(payload, ofs)
+            inventory = cached_inventory(course)
+            by_id = {item.id: item for item in inventory.items}
+            self.assertEqual(by_id['quiz-2'].type, 'ungradedAssignment')
+
 
 class VerifyCourseTests(unittest.TestCase):
     def setUp(self):
