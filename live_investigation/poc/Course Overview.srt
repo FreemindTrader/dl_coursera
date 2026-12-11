@@ -1,0 +1,51 @@
+1
+00:00:00,060 --> 00:00:04,320
+Hello, and welcome to the Develop Generative AI Applications: Get Started course.
+
+2
+00:00:05,460 --> 00:00:12,741
+This course is designed for aspiring AI developers, machine learning engineers, data scientists, and AI researchers.
+
+3
+00:00:13,561 --> 00:00:18,062
+It equips you with the knowledge and skills to develop and integrate generative AI solutions.
+
+4
+00:00:18,642 --> 00:00:27,362
+You'll explore core prompt engineering techniques, such as in-context learning, and learn to create and manage prompt templates using frameworks like LangChain.
+
+5
+00:00:28,183 --> 00:00:35,463
+As you progress, you'll master key LangChain concepts, including chains, tools, and agents, to build smarter AI applications.
+
+6
+00:00:36,263 --> 00:00:42,744
+Through hands-on labs, you'll experiment with AI model configurations and develop functional AI-powered applications.
+
+7
+00:00:43,404 --> 00:00:48,864
+By the end, you'll have the expertise to design and implement generative AI solutions effectively.
+
+8
+00:00:49,644 --> 00:01:02,506
+This course is part of the IBM RAG and Agentic AI Professional Certificate, designed to provide you with the practical skills and knowledge to excel in developing advanced AI applications that leverage retrieval-augmented
+
+9
+00:01:02,566 --> 00:01:06,886
+generation (RAG), multimodal AI, and agentic AI systems.
+
+10
+00:01:06,906 --> 00:01:14,887
+## Prerequisites Python programming skills and experience are required, as the course emphasizes coding and application development.
+
+11
+00:01:15,727 --> 00:01:20,187
+Additionally, fundamental knowledge of AI and web development is highly recommended.
+
+12
+00:01:20,427 --> 00:01:24,628
+A strong foundation in generative AI is recommended but not required.
+
+13
+00:04:24,424 --> 00:04:25,584
+Enjoy your learning journey.

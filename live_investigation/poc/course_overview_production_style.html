@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Course Overview (production-style sample)</title>
+  <link rel="stylesheet" href="./katex/katex.min.css">
+  <script src="./katex/katex.min.js"></script>
+  <script>
+    document.addEventListener('DOMContentLoaded', function () {
+      var math_spans = document.querySelectorAll(
+        'span[hasmath="true"], span[hasMath="true"]'
+      );
+
+      for (var i = 0; i < math_spans.length; i++) {
+        try {
+          katex.render(math_spans[i].textContent, math_spans[i], {
+            throwOnError: false
+          });
+        } catch (e) {
+          // Keep the original LaTeX text if rendering fails.
+        }
+      }
+    });
+  </script>
+  <style>
+    .content-container {
+      max-width: 960px;
+      margin: 0 auto;
+    }
+
+    .reading-audio {
+      max-width: 960px;
+      margin: 0 auto 1.5em;
+    }
+
+    .reading-audio audio {
+      width: 100%;
+    }
+
+    pre, p.asset {
+      padding: 1em;
+      background: #f5f2f0;
+      overflow: auto;
+    }
+
+    p, h1, h2, h3, h4, h5, h6 {
+      font-family: OpenSans,Arial,sans-serif;
+      overflow-wrap: break-word;
+    }
+
+    img {
+      max-width: 100%;
+      margin: 0 auto;
+    }
+
+    table, th, td {
+      border: 1px gray solid;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+
+    th, td {
+      padding: 0 10px;
+    }
+
+    .quiz-options {
+      list-style: none;
+      padding-left: 0;
+    }
+
+    .quiz-options li {
+      display: flex;
+      align-items: center;
+      gap: 0.5em;
+    }
+
+    .quiz-options input[type='checkbox'],
+    .quiz-options input[type='radio'] {
+      flex: 0 0 auto;
+      margin: 0;
+    }
+
+    .quiz-option-text p:first-child {
+      margin-top: 0;
+    }
+
+    .quiz-option-text p:last-child {
+      margin-bottom: 0;
+    }
+
+    .quiz-option-text p {
+      margin: 0;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="reading-audio">
+    <audio controls preload="metadata" src="Course Overview.mp3"></audio>
+  </div>
+
+  <div class="content-container">
+<p>Hello, and welcome to the Develop Generative AI Applications: Get Started course.</p>
+<p>This course is designed for aspiring AI developers, machine learning engineers, data scientists, and AI researchers. It equips you with the knowledge and skills to develop and integrate generative AI solutions. You&#x27;ll explore core prompt engineering techniques, such as in-context learning, and learn to create and manage prompt templates using frameworks like LangChain.</p>
+<p>As you progress, you&#x27;ll master key LangChain concepts, including chains, tools, and agents, to build smarter AI applications. Through hands-on labs, you&#x27;ll experiment with AI model configurations and develop functional AI-powered applications. By the end, you&#x27;ll have the expertise to design and implement generative AI solutions effectively.</p>
+<p>This course is part of the IBM RAG and Agentic AI Professional Certificate , designed to provide you with the practical skills and knowledge to excel in developing advanced AI applications that leverage retrieval-augmented generation (RAG), multimodal AI, and agentic AI systems.</p>
+<p>## Prerequisites</p>
+<p>Python programming skills and experience are required, as the course emphasizes coding and application development. Additionally, fundamental knowledge of AI and web development is highly recommended. A strong foundation in generative AI is recommended but not required.</p>
+<p>## Objectives</p>
+<p>After completing this course, you will be able to:</p>
+<p>- Examine foundational concepts of generative AI and the LangChain framework, focusing on how prompt engineering and in-context learning enhance AI interactions</p>
+<p>Examine foundational concepts of generative AI and the LangChain framework, focusing on how prompt engineering and in-context learning enhance AI interactions</p>
+<p>- Apply prompt templates, chains, and agents to create flexible and context-aware AI applications using LangChain&#x27;s modular approach</p>
+<p>Apply prompt templates, chains, and agents to create flexible and context-aware AI applications using LangChain&#x27;s modular approach</p>
+<p>- Develop a generative AI web application with Flask, integrating advanced features such as JSON output parsing for structured AI responses</p>
+<p>Develop a generative AI web application with Flask, integrating advanced features such as JSON output parsing for structured AI responses</p>
+<p>- Evaluate and compare different language models to select the most suitable option for specific use cases, ensuring optimal performance and reliability</p>
+<p>Evaluate and compare different language models to select the most suitable option for specific use cases, ensuring optimal performance and reliability</p>
+<p>## Course Outline</p>
+<p>This course consists of three modules.</p>
+<p>## Module 1: Foundations of Generative AI and Prompt Engineering</p>
+<p>- Lesson 0: Welcome</p>
+<p>Lesson 0: Welcome</p>
+<p>- Lesson 1 [Optional]: Introduction to Generative AI</p>
+<p>Lesson 1 [Optional]: Introduction to Generative AI</p>
+<p>- Lesson 2: Working with Prompt Engineering and Prompt Templates</p>
+<p>Lesson 2: Working with Prompt Engineering and Prompt Templates</p>
+<p>- Lesson 3: Module Summary and Evaluation</p>
+<p>Lesson 3: Module Summary and Evaluation</p>
+<p>## Key Topics:</p>
+<p>- Generative AI Models</p>
+<p>Generative AI Models</p>
+<p>- NLP (Natural Language Processing)</p>
+<p>NLP (Natural Language Processing)</p>
+<p>- Prompt Engineering and In-Context Learning</p>
+<p>Prompt Engineering and In-Context Learning</p>
+<p>- Advanced Methods of Prompt Engineering</p>
+<p>Advanced Methods of Prompt Engineering</p>
+<p>- LangChain LCEL Chaining Method</p>
+<p>LangChain LCEL Chaining Method</p>
+<p>- LangChain Prompt Templates</p>
+<p>LangChain Prompt Templates</p>
+<p>## Module 2: Introduction to LangChain in GenAI Applications</p>
+<p>- Lesson 1: LangChain Core Components and Advanced Features</p>
+<p>Lesson 1: LangChain Core Components and Advanced Features</p>
+<p>- Lesson 2: Module Summary and Evaluation</p>
+<p>Lesson 2: Module Summary and Evaluation</p>
+<p>## Key Topics:</p>
+<p>- LangChain: Core Concepts</p>
+<p>LangChain: Core Concepts</p>
+<p>- LangChain Advanced Features: Chains and Agents</p>
+<p>LangChain Advanced Features: Chains and Agents</p>
+<p>- Build Smarter AI Apps: Empower LLMs with LangChain</p>
+<p>Build Smarter AI Apps: Empower LLMs with LangChain</p>
+<p>## Module 3: Build a Generative AI Application with LangChain</p>
+<p>- Lesson 1: Application Development Workflow with Generative AI</p>
+<p>Lesson 1: Application Development Workflow with Generative AI</p>
+<p>- Lesson 2: Module Summary and Evaluation</p>
+<p>Lesson 2: Module Summary and Evaluation</p>
+<p>- Lesson 3: Course Wrap-Up</p>
+<p>Lesson 3: Course Wrap-Up</p>
+<p>## Key Topics:</p>
+<p>- Choose the Right AI Model for Your Use Case</p>
+<p>Choose the Right AI Model for Your Use Case</p>
+<p>- From Idea to AI: Building Applications with Generative AI</p>
+<p>From Idea to AI: Building Applications with Generative AI</p>
+<p>- Python with Flask for Large-Scale Projects</p>
+<p>Python with Flask for Large-Scale Projects</p>
+<p>- Hands-on with GenAI: Choosing the Right Model for Your Application</p>
+<p>Hands-on with GenAI: Choosing the Right Model for Your Application</p>
+<p>## Tools/Software</p>
+<p>In this course, you will explore and utilize a variety of tools and platforms, including:</p>
+<p>- LangChain to design and implement structured AI workflows, integrate LLMs with external data sources, and optimize prompt engineering techniques</p>
+<p>LangChain to design and implement structured AI workflows, integrate LLMs with external data sources, and optimize prompt engineering techniques</p>
+<p>- Flask, HTML5 and CSS3 to develop AI-powered web applications with interactive features</p>
+<p>Flask, HTML5 and CSS3 to develop AI-powered web applications with interactive features</p>
+<p>- LangChain&#x27;s JsonOutputParser to generate structured JSON outputs from LLM responses for enhanced data usability</p>
+<p>LangChain&#x27;s JsonOutputParser to generate structured JSON outputs from LLM responses for enhanced data usability</p>
+<p>- LLMs (Llama 3, Granite, Mixtral) to experiment with different AI models, compare their performance, and select the best fit for specific applications</p>
+<p>LLMs (Llama 3, Granite, Mixtral) to experiment with different AI models, compare their performance, and select the best fit for specific applications</p>
+<p>- Python for coding AI applications, integrating APIs, and implementing LangChain&#x27;s functionalities effectively</p>
+<p>Python for coding AI applications, integrating APIs, and implementing LangChain&#x27;s functionalities effectively</p>
+<p>## Tips for Success</p>
+<p>- Stay organized and track key program milestones, risks, and stakeholder communications</p>
+<p>Stay organized and track key program milestones, risks, and stakeholder communications</p>
+<p>- Consistently practice using the generative AI tools and techniques covered in the course</p>
+<p>Consistently practice using the generative AI tools and techniques covered in the course</p>
+<p>Congratulations on taking this step to elevate your career with generative AI! Enjoy your learning journey.</p>
+  </div>
+</body>
+</html>

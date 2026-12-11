@@ -105,6 +105,31 @@ def URL_ASSET(ids):
     )
 
 
+URL_GRAPHQL_GATEWAY = URL_ROOT + '/graphql-gateway'
+
+
+def URL_SESSIONS_BY_COURSE(id_course):
+    return (
+        URL_ROOT
+        + '/api/onDemandSessions.v1/?q=byCourse&courseId={}&fields=id,branchId,courseId,startedAt,endedAt'.format(
+            id_course
+        )
+    )
+
+
+GRAPHQL_FETCH_READING_AUDIO = '''
+query fetchReadingAudio($courseId: ID!, $branchId: ID!, $itemId: ID!) {
+  lowStakesLearning {
+    readingAudio(courseId: $courseId, branchId: $branchId, itemId: $itemId) {
+      audioUrl
+    }
+  }
+}
+'''
+
+OP_READING_AUDIO = 'fetchReadingAudio'
+
+
 class DlCourseraException(Exception):
     pass
 
@@ -215,6 +240,7 @@ class CourseMaterialSupplement(MyDict):
         self['name'] = name
         self['slug'] = slug
         self['items'] = []
+        self['url_audio'] = None
 
 
 class CourseMaterialQuiz(MyDict):
@@ -233,12 +259,13 @@ class CourseMaterialSupplementItem(MyDict):
 
 
 class CourseMaterialSupplementItemCML(CourseMaterialSupplementItem):
-    def __init__(self, *, html, assets):
+    def __init__(self, *, html, assets, text=None):
         super().__init__()
 
         self['type'] = 'CML'
         self['html'] = html
         self['assets'] = assets
+        self['text'] = text
 
 
 class Video(MyDict):

@@ -4,6 +4,8 @@ import io
 import logging
 import re
 
+from urllib.parse import urlsplit
+
 from .lib.ExploringTree import ExploringTree
 
 from .markup import render_supplement
@@ -25,14 +27,30 @@ def _normalize_subtitle_lang(lang):
     return lang.strip().lower().replace('_', '-')
 
 
+_AUDIO_EXTENSIONS = ('mp3', 'm4a', 'aac', 'ogg', 'opus', 'wav', 'flac')
+
+
+def _audio_extension(url):
+    ext = os.path.splitext(urlsplit(url).path)[1].lower().lstrip('.')
+    return ext if ext in _AUDIO_EXTENSIONS else 'mp3'
+
+
 class DLTaskGatherer:
-    def __init__(self, *, soc, outdir, subtitle_langs=None):
+    def __init__(
+        self,
+        *,
+        soc,
+        outdir,
+        subtitle_langs=None,
+        download_reading_audio=False,
+    ):
         # "soc" means "sepc or course"
         assert soc['type'] in ['Spec', 'Course']
 
         self._soc = soc
         self._outdir = outdir
         self._subtitle_langs = subtitle_langs
+        self._download_reading_audio = download_reading_audio
 
         self._et = ExploringTree()
         self._resource_node = self._et.see('%s/resource' % self._soc['slug'])
@@ -40,6 +58,7 @@ class DLTaskGatherer:
         self._dl_tasks = []
         self._file_tasks = []
         self._playlist_entries = []
+        self.audio_manifest = []
 
     def gather(self):
         (self._gather_spec if self._soc['type'] == 'Spec' else self._gather_course)(
@@ -234,14 +253,40 @@ class DLTaskGatherer:
         with self._et:
             self._down(supplement['slug'], i)
 
+            url_audio = (
+                supplement.get('url_audio') if self._download_reading_audio else None
+            )
+            audio_src = None
+            audio_path = None
+            if url_audio:
+                basename = '%02d@%s' % (1, supplement['slug'])
+                audio_src = '%s.%s' % (basename, _audio_extension(url_audio))
+                audio_relpath = self._see(audio_src)
+                audio_path = self._path(audio_relpath)
+                self._add_dl_task(url_audio, audio_relpath)
+
             for _i, item in enumerate(supplement['items']):
                 if item['type'] == 'CML':
-                    self._gather_cml(item, _i, supplement)
+                    self._gather_cml(
+                        item, _i, supplement, audio_src if _i == 0 else None
+                    )
+                    if audio_path and _i == 0:
+                        self.audio_manifest.append(
+                            {
+                                'audio': audio_path,
+                                'html': self._path(
+                                    self._see('%02d@%s.html' % (1, supplement['slug']))
+                                ),
+                                'basename': basename,
+                                'text': item.get('text') or '',
+                                'name': supplement['name'],
+                            }
+                        )
 
     def _gather_quiz(self, quiz, i):
         self._gather_supplement(quiz, i)
 
-    def _gather_cml(self, cml, i, supplement):
+    def _gather_cml(self, cml, i, supplement, audio_src=None):
         import bs4
 
         html = cml['html']
@@ -254,6 +299,7 @@ class DLTaskGatherer:
             content=html,
             resource_path=self._resource_path(),
             title='%s' % supplement['name'],
+            audio_src=audio_src,
         ).encode('UTF-8')
         self._add_file_task(
             data, self._see('%02d@%s.html' % (i + 1, supplement['slug']))

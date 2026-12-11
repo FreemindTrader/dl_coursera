@@ -1,10 +1,12 @@
 import os
+import time
 import logging
 import base64
 import html as html_lib
 
 from http.cookiejar import MozillaCookieJar
 
+import bs4
 import requests
 
 from .define import *
@@ -23,7 +25,23 @@ QUIZ_TYPE_NAMES = [
     'assessOpenSinglePage',
 ]
 
-URL_GRAPHQL_GATEWAY = URL_ROOT + '/graphql-gateway'
+def _active_branch_id(sess, course_id):
+    """Return the branch id of the most recent active course session."""
+    d = Crawler._get(sess, URL_SESSIONS_BY_COURSE(course_id))
+    now = time.time() * 1000
+    sessions = [s for s in d.get('elements', []) if s.get('branchId')]
+    if not sessions:
+        return None
+
+    active = [
+        s
+        for s in sessions
+        if (s.get('startedAt') or 0) <= now <= (s.get('endedAt') or float('inf'))
+    ]
+    pool = active or sessions
+    pool.sort(key=lambda s: (s.get('startedAt') or 0, s.get('endedAt') or 0))
+    return pool[-1]['branchId']
+
 
 GRAPHQL_START_ATTEMPT = r'''
 mutation Submission_StartAttempt($courseId: ID!, $itemId: ID!) {
@@ -469,12 +487,19 @@ class Crawler:
         return resp.json()
 
     def __init__(
-        self, *, ts, sess: requests.Session, cookies_file=None, include_quiz=False
+        self,
+        *,
+        ts,
+        sess: requests.Session,
+        cookies_file=None,
+        include_quiz=False,
+        download_reading_audio=False,
     ):
         self._ts = ts
         self._sess = sess
         self._cookies_file = cookies_file
         self._include_quiz = include_quiz
+        self._download_reading_audio = download_reading_audio
 
         self._loggedin = False
         self._uid: str = None
@@ -534,6 +559,15 @@ class Crawler:
             course['id'] = _['id']
 
             assert course['slug'] == _['slug']
+
+            if self._download_reading_audio:
+                course['branchId'] = _active_branch_id(sess, course['id'])
+                if not course['branchId']:
+                    logging.warning(
+                        '[crawl_course] no active session branch for %s; '
+                        'reading narration will be skipped',
+                        course['slug'],
+                    )
 
             # ------
 
@@ -629,7 +663,10 @@ class Crawler:
 
         def _cook_cml(course, cml: CML):
             html, assets = _cook_cml_parts(course, cml)
-            return CourseMaterialSupplementItemCML(html=html, assets=assets)
+            text = ' '.join(bs4.BeautifulSoup(html, 'html.parser').stripped_strings)
+            return CourseMaterialSupplementItemCML(
+                html=html, assets=assets, text=text
+            )
 
         def _crawl_course_ref(course, id_ref=None):
             if not id_ref:
@@ -747,6 +784,46 @@ class Crawler:
                     logging.warning(
                         "[crawl_supplement] unknown typeName=%s\n%s" % (typeName, _)
                     )
+
+            if self._download_reading_audio:
+                supplement['url_audio'] = _fetch_reading_audio_url(course, supplement)
+
+        def _fetch_reading_audio_url(course, supplement):
+            branch_id = course.get('branchId')
+            if not branch_id:
+                return None
+
+            payload = _graphql_payload(
+                OP_READING_AUDIO,
+                GRAPHQL_FETCH_READING_AUDIO,
+                {
+                    'courseId': course['id'],
+                    'branchId': branch_id,
+                    'itemId': supplement['id'],
+                },
+            )
+            for attempt in range(3):
+                try:
+                    d = Crawler._graphql(sess, OP_READING_AUDIO, payload)
+                    node = _graphql_data(d)['lowStakesLearning']['readingAudio']
+                    url = (node or {}).get('audioUrl')
+                    if url:
+                        return url
+                    logging.warning(
+                        '[crawl_supplement] no reading audio for %s', supplement['id']
+                    )
+                    return None
+                except Exception as e:
+                    logging.warning(
+                        '[crawl_supplement] reading audio lookup failed for %s '
+                        '(attempt %d/3): %s',
+                        supplement['id'],
+                        attempt + 1,
+                        type(e).__name__,
+                    )
+                    if attempt < 2:
+                        time.sleep(1 + attempt)
+            return None
 
         def _graphql_payload(operation, query, variables):
             return [

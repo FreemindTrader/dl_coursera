@@ -28,6 +28,15 @@
       margin: 0 auto;
     }
 
+    .reading-audio {
+      max-width: 960px;
+      margin: 0 auto 1.5em;
+    }
+
+    .reading-audio audio {
+      width: 100%;
+    }
+
     pre, p.asset {
       padding: 1em;
       background: #f5f2f0;
@@ -88,6 +97,11 @@
   </style>
 </head>
 <body>
+{% if audio_src %}
+  <div class="reading-audio">
+    <audio controls preload="metadata" src="{{ audio_src }}"></audio>
+  </div>
+{% endif %}
   <div class="content-container">
 {{ content }}
   </div>

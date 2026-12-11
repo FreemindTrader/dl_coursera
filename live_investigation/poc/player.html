@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Course Overview — offline audio transcript</title>
+<style>
+  body { font-family: system-ui, -apple-system, Segoe UI, sans-serif; max-width: 860px; margin: 2rem auto; padding: 0 1rem; color: #1f2933; }
+  h1 { font-size: 1.4rem; margin-bottom: .25rem; }
+  .meta { color: #607080; font-size: .85rem; margin-bottom: 1rem; }
+  audio { width: 100%; }
+  .rates { display: flex; gap: .4rem; margin: .6rem 0 1rem; }
+  .rates button { border: 1px solid #cbd2d9; background: #fff; border-radius: 4px; padding: .25rem .6rem; cursor: pointer; }
+  .rates button[aria-pressed="true"] { background: #0056d2; color: #fff; border-color: #0056d2; }
+  .notice { background: #fff6d8; border-left: 4px solid #d2a400; padding: .7rem .9rem; margin-bottom: 1rem; font-size: .9rem; }
+  #transcript { border: 1px solid #e4e7eb; border-radius: 6px; padding: 1rem 1.2rem; max-height: 60vh; overflow-y: auto; line-height: 1.55; }
+  #transcript p { margin: 0 0 .9rem; }
+  #transcript h2 { font-size: 1.05rem; margin: 1.2rem 0 .5rem; }
+  .cue[data-time] { cursor: pointer; border-radius: 3px; padding: 1px 3px; }
+  .cue[data-time]:hover { background: #e8f0fe; }
+  .cue.active { background: #ffe08a; }
+</style>
+</head>
+<body>
+  <h1>Course Overview</h1>
+  <div class="meta">Develop Generative AI Applications: Get Started · offline narration and reading transcript</div>
+
+  <audio id="player" src="audio.mp3" preload="metadata" controls></audio>
+  <div class="rates" aria-label="Playback speed">
+    <button type="button" data-rate="0.75">0.75×</button>
+    <button type="button" data-rate="1" aria-pressed="true">1×</button>
+    <button type="button" data-rate="1.25">1.25×</button>
+    <button type="button" data-rate="1.5">1.5×</button>
+    <button type="button" data-rate="2">2×</button>
+  </div>
+
+  <div class="notice">
+    No native timing data exists for this lesson. Coursera serves an MP3 narration and the reading text as
+    separate, untimed resources; the web player has no synchronized highlighting or auto-scroll for this item.
+    The transcript below is therefore displayed without invented timestamps or fabricated cue highlighting.
+    If a timed WebVTT file is supplied later, segments can be made clickable and highlighted using
+    <code>audio.currentTime</code>.
+  </div>
+
+  <div id="transcript" aria-label="Transcript"></div>
+
+  <script id="transcript-data" type="application/json">"Hello, and welcome to the Develop Generative AI Applications: Get Started course.\n\nThis course is designed for aspiring AI developers, machine learning engineers, data scientists, and AI researchers. It equips you with the knowledge and skills to develop and integrate generative AI solutions. You'll explore core prompt engineering techniques, such as in-context learning, and learn to create and manage prompt templates using frameworks like LangChain.\n\nAs you progress, you'll master key LangChain concepts, including chains, tools, and agents, to build smarter AI applications. Through hands-on labs, you'll experiment with AI model configurations and develop functional AI-powered applications. By the end, you'll have the expertise to design and implement generative AI solutions effectively.\n\nThis course is part of the IBM RAG and Agentic AI Professional Certificate , designed to provide you with the practical skills and knowledge to excel in developing advanced AI applications that leverage retrieval-augmented generation (RAG), multimodal AI, and agentic AI systems.\n\n\n## Prerequisites\n\nPython programming skills and experience are required, as the course emphasizes coding and application development. Additionally, fundamental knowledge of AI and web development is highly recommended. A strong foundation in generative AI is recommended but not required.\n\n\n## Objectives\n\nAfter completing this course, you will be able to:\n\n- Examine foundational concepts of generative AI and the LangChain framework, focusing on how prompt engineering and in-context learning enhance AI interactions\n\nExamine foundational concepts of generative AI and the LangChain framework, focusing on how prompt engineering and in-context learning enhance AI interactions\n\n- Apply prompt templates, chains, and agents to create flexible and context-aware AI applications using LangChain's modular approach\n\nApply prompt templates, chains, and agents to create flexible and context-aware AI applications using LangChain's modular approach\n\n- Develop a generative AI web application with Flask, integrating advanced features such as JSON output parsing for structured AI responses\n\nDevelop a generative AI web application with Flask, integrating advanced features such as JSON output parsing for structured AI responses\n\n- Evaluate and compare different language models to select the most suitable option for specific use cases, ensuring optimal performance and reliability\n\nEvaluate and compare different language models to select the most suitable option for specific use cases, ensuring optimal performance and reliability\n\n\n## Course Outline\n\nThis course consists of three modules.\n\n\n## Module 1: Foundations of Generative AI and Prompt Engineering\n\n- Lesson 0: Welcome\n\nLesson 0: Welcome\n\n- Lesson 1 [Optional]: Introduction to Generative AI\n\nLesson 1 [Optional]: Introduction to Generative AI\n\n- Lesson 2: Working with Prompt Engineering and Prompt Templates\n\nLesson 2: Working with Prompt Engineering and Prompt Templates\n\n- Lesson 3: Module Summary and Evaluation\n\nLesson 3: Module Summary and Evaluation\n\n\n## Key Topics:\n\n- Generative AI Models\n\nGenerative AI Models\n\n- NLP (Natural Language Processing)\n\nNLP (Natural Language Processing)\n\n- Prompt Engineering and In-Context Learning\n\nPrompt Engineering and In-Context Learning\n\n- Advanced Methods of Prompt Engineering\n\nAdvanced Methods of Prompt Engineering\n\n- LangChain LCEL Chaining Method\n\nLangChain LCEL Chaining Method\n\n- LangChain Prompt Templates\n\nLangChain Prompt Templates\n\n\n## Module 2: Introduction to LangChain in GenAI Applications\n\n- Lesson 1: LangChain Core Components and Advanced Features\n\nLesson 1: LangChain Core Components and Advanced Features\n\n- Lesson 2: Module Summary and Evaluation\n\nLesson 2: Module Summary and Evaluation\n\n\n## Key Topics:\n\n- LangChain: Core Concepts\n\nLangChain: Core Concepts\n\n- LangChain Advanced Features: Chains and Agents\n\nLangChain Advanced Features: Chains and Agents\n\n- Build Smarter AI Apps: Empower LLMs with LangChain\n\nBuild Smarter AI Apps: Empower LLMs with LangChain\n\n\n## Module 3: Build a Generative AI Application with LangChain\n\n- Lesson 1: Application Development Workflow with Generative AI\n\nLesson 1: Application Development Workflow with Generative AI\n\n- Lesson 2: Module Summary and Evaluation\n\nLesson 2: Module Summary and Evaluation\n\n- Lesson 3: Course Wrap-Up\n\nLesson 3: Course Wrap-Up\n\n\n## Key Topics:\n\n- Choose the Right AI Model for Your Use Case\n\nChoose the Right AI Model for Your Use Case\n\n- From Idea to AI: Building Applications with Generative AI\n\nFrom Idea to AI: Building Applications with Generative AI\n\n- Python with Flask for Large-Scale Projects\n\nPython with Flask for Large-Scale Projects\n\n- Hands-on with GenAI: Choosing the Right Model for Your Application\n\nHands-on with GenAI: Choosing the Right Model for Your Application\n\n\n## Tools/Software\n\nIn this course, you will explore and utilize a variety of tools and platforms, including:\n\n- LangChain to design and implement structured AI workflows, integrate LLMs with external data sources, and optimize prompt engineering techniques\n\nLangChain to design and implement structured AI workflows, integrate LLMs with external data sources, and optimize prompt engineering techniques\n\n- Flask, HTML5 and CSS3 to develop AI-powered web applications with interactive features\n\nFlask, HTML5 and CSS3 to develop AI-powered web applications with interactive features\n\n- LangChain's JsonOutputParser to generate structured JSON outputs from LLM responses for enhanced data usability\n\nLangChain's JsonOutputParser to generate structured JSON outputs from LLM responses for enhanced data usability\n\n- LLMs (Llama 3, Granite, Mixtral) to experiment with different AI models, compare their performance, and select the best fit for specific applications\n\nLLMs (Llama 3, Granite, Mixtral) to experiment with different AI models, compare their performance, and select the best fit for specific applications\n\n- Python for coding AI applications, integrating APIs, and implementing LangChain's functionalities effectively\n\nPython for coding AI applications, integrating APIs, and implementing LangChain's functionalities effectively\n\n\n## Tips for Success\n\n- Stay organized and track key program milestones, risks, and stakeholder communications\n\nStay organized and track key program milestones, risks, and stakeholder communications\n\n- Consistently practice using the generative AI tools and techniques covered in the course\n\nConsistently practice using the generative AI tools and techniques covered in the course\n\nCongratulations on taking this step to elevate your career with generative AI! Enjoy your learning journey.\n"</script>
+
+  <script>
+    const player = document.getElementById('player');
+    const transcript = document.getElementById('transcript');
+
+    const txt = JSON.parse(document.getElementById('transcript-data').textContent);
+    transcript.textContent = '';
+    txt.split(/\n\s*\n/).forEach(block => {
+      const p = document.createElement('p');
+      p.textContent = block.trim();
+      transcript.appendChild(p);
+    });
+
+    document.querySelectorAll('.rates button').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const rate = parseFloat(btn.dataset.rate);
+        player.playbackRate = rate;
+        document.querySelectorAll('.rates button').forEach(b => b.setAttribute('aria-pressed', String(b === btn)));
+      });
+    });
+
+    // Optional hook: if a timed transcript with [start,end] data is supplied in a future
+    // implementation, segments can be highlighted and clicked using audio.currentTime.
+    // It is intentionally not simulated here because the native lesson has no timing data.
+  </script>
+</body>
+</html>

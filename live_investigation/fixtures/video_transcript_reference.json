@@ -1,0 +1,40 @@
+{
+  "reference_lesson_url": "https://www.coursera.org/learn/develop-generative-ai-applications-get-started/lecture/qWIsr/course-introduction",
+  "subtitle_endpoint": "GET https://www.coursera.org/api/subtitleAssetProxy.v1/<id>?<redacted>",
+  "subtitle_content_type": "text/vtt",
+  "transcript_dom": {
+    "cue_selector": "[data-cue]",
+    "active_attribute": "data-active=true",
+    "cue_index_attribute": "data-cue",
+    "click_to_seek": "role=button with aria-label 'play video from <text>'"
+  },
+  "observations": [
+    {
+      "t": 10,
+      "currentTime": 9.14,
+      "activeCueIndex": "2",
+      "activeText": "The rise of generative AI is transforming industries, creat",
+      "scrollTop": 0
+    },
+    {
+      "t": 50,
+      "currentTime": 51.55,
+      "activeCueIndex": "11",
+      "activeText": "Python programming skills and experience are essential for",
+      "scrollTop": 0
+    },
+    {
+      "t": 95,
+      "currentTime": 96.54,
+      "activeCueIndex": "24",
+      "activeText": "You'll also evaluate different language models to determine",
+      "scrollTop": 1269
+    }
+  ],
+  "click_to_seek_test": {
+    "before": 114.533,
+    "after": 20.53,
+    "cue_label": "play video from who can design and optimize AI models to enhance user experiences, automate tasks, and drive"
+  },
+  "note": "Collected from a standard video lecture in the same authenticated course. Demonstrates the VTT cue mechanism that is absent from the reading-audio lesson."
+}

@@ -1,0 +1,23 @@
+{
+  "lesson_url": "https://www.coursera.org/learn/develop-generative-ai-applications-get-started/supplement/bu2ip/course-overview",
+  "course_slug": "develop-generative-ai-applications-get-started",
+  "course_id": "1Ek76wAuEfCm2BKpUCEabw",
+  "branch_id": "branch~Yh46JsugEfGf_RL_5W_m-Q",
+  "item_id": "bu2ip",
+  "item_slug": "course-overview",
+  "lesson_id": "JBNtC",
+  "module_id": "2w5TK",
+  "contentSummary": {
+    "typeName": "supplement",
+    "definition": {
+      "assetTypeName": "cml",
+      "containsWidget": false
+    }
+  },
+  "timeCommitmentMs": 240000,
+  "asset_type_name": "supplement/1",
+  "feature_flag": {
+    "name": "enableAudioNarrationForReadings",
+    "value": true
+  }
+}

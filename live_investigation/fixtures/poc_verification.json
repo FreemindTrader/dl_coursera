@@ -1,0 +1,26 @@
+{
+  "file_url": "file:///c:/Users/tonyfreemind.SERVER2025/CodeBuddy/20261210073835-dppeqcaj/dl_coursera/live_investigation/poc/player.html",
+  "initial": {
+    "title": "Course Overview — offline audio transcript",
+    "audioSrc": "audio.mp3",
+    "duration": 265.944,
+    "readyState": 4,
+    "paragraphs": 86,
+    "firstText": "Hello, and welcome to the Develop Generative AI Applications: Get Started course."
+  },
+  "playing": {
+    "currentTime": 1.427151,
+    "paused": false,
+    "duration": 265.944
+  },
+  "playback_rate_after_click": 1.5,
+  "external_requests": [],
+  "page_errors": [],
+  "verdict": {
+    "audio_loaded": true,
+    "audio_played": true,
+    "transcript_rendered": true,
+    "speed_control_works": true,
+    "fully_offline": true
+  }
+}

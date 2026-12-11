@@ -1,0 +1,28 @@
+{
+  "endpoint": "POST https://www.coursera.org/graphql-gateway?<redacted>",
+  "operation": "query fetchReadingAudio($courseId: ID!, $branchId: ID!, $itemId: ID!) { lowStakesLearning { readingAudio(courseId: $courseId, branchId: $branchId, itemId: $itemId) { audioUrl } } }",
+  "variables": {
+    "courseId": "1Ek76wAuEfCm2BKpUCEabw",
+    "branchId": "branch~Yh46JsugEfGf_RL_5W_m-Q",
+    "itemId": "bu2ip"
+  },
+  "response": {
+    "audioUrl": "/audio/atoms/JnWmxQAwEfCxqBLTTUiM6Q%406/en.mp3?<signed-query-redacted>"
+  },
+  "media_probe": {
+    "url_path": "/audio/atoms/JnWmxQAwEfCxqBLTTUiM6Q%406/en.mp3",
+    "format_name": "mp3",
+    "duration_seconds": "265.944000",
+    "bit_rate": "160000",
+    "streams": [
+      {
+        "codec_type": "audio",
+        "codec_name": "mp3",
+        "sample_rate": "24000",
+        "channels": 1
+      }
+    ],
+    "chapters": 0,
+    "tags": {}
+  }
+}

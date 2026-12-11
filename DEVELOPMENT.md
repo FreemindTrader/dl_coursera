@@ -10,6 +10,27 @@ $ python -m pip install -e ".[dev]"
 $ pre-commit install
 ```
 
+## Optional reading-audio tools
+
+Reading-audio download is pure Python and uses the project's normal dependencies.
+Subtitle and MP4 generation are opt-in and not installed by default:
+
+```
+$ python -m pip install whisperx          # forced alignment; CPU fallback if no CUDA
+$ python -m pip install "whisperx[fast]"  # optional Numba-accelerated alignment
+$ python -m nltk.downloader punkt_tab     # required by WhisperX sentence splitting
+```
+
+Use Python 3.10–3.13 for the alignment environment; current WhisperX releases do not
+support Python 3.14. FFmpeg and FFprobe must also be on `PATH` for MP4 packaging and
+audio validation.
+The WhisperX module is imported lazily, so ordinary video/PDF/reading downloads do not
+require it. Run the offline test suite with:
+
+```
+$ python -m unittest discover -v
+```
+
 Build a source distribution and wheel with:
 
 ```

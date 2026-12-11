@@ -233,11 +233,14 @@ class CML:
         return self._html
 
 
-def render_supplement(*, content, resource_path, title='', __={}):
+def render_supplement(*, content, resource_path, title='', audio_src=None, __={}):
     if __.get('template') is None:
         __['template'] = jinja2.Template(
             load_resource('template/supplement.html').decode('UTF-8')
         )
     return __['template'].render(
-        content=content, resource_path=resource_path, title=title
+        content=content,
+        resource_path=resource_path,
+        title=title,
+        audio_src=audio_src,
     )

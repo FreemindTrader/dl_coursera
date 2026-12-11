@@ -41,7 +41,10 @@ def _file_json_options(outdir, slug):
 
 
 def _options_for_cache(args):
-    return {'quiz': args['quiz']}
+    return {
+        'quiz': args.get('quiz', False),
+        'download_reading_audio': args.get('download_reading_audio', False),
+    }
 
 
 def _parse_subtitles(value):
@@ -75,7 +78,10 @@ def _refresh_cache(outdir, slug, args):
     file_pkl = _file_pkl_crawl(outdir, slug)
     cache_files = {file_pkl, change_ext(file_pkl, 'json')}
 
-    if old_options is not None and old_options.get('quiz') == options.get('quiz'):
+    crawl_options = ('quiz', 'download_reading_audio')
+    if old_options is not None and all(
+        old_options.get(key) == options[key] for key in crawl_options
+    ):
         cache_files = set()
 
     for filename in cache_files:
@@ -88,7 +94,9 @@ def _refresh_cache(outdir, slug, args):
         json.dump(options, ofs, indent=4)
 
 
-def crawl(cookies_file, slug, outdir, is_spec, include_quiz=False):
+def crawl(
+    cookies_file, slug, outdir, is_spec, include_quiz=False, download_reading_audio=False
+):
     file_pkl = _file_pkl_crawl(outdir, slug)
     if os.path.exists(file_pkl):
         with open(file_pkl, 'rb') as ifs:
@@ -152,6 +160,7 @@ def crawl(cookies_file, slug, outdir, is_spec, include_quiz=False):
                 sess=sess,
                 cookies_file=cookies_file,
                 include_quiz=include_quiz,
+                download_reading_audio=download_reading_audio,
             )
             soc = crawler.crawl(slug=slug, is_spec=is_spec)
 
@@ -165,10 +174,94 @@ def crawl(cookies_file, slug, outdir, is_spec, include_quiz=False):
     return soc
 
 
-def gather_dl_tasks(outdir, soc, subtitle_langs=None):
-    return DLTaskGatherer(
-        soc=soc, outdir=outdir, subtitle_langs=subtitle_langs
-    ).gather()
+def gather_dl_tasks(
+    outdir, soc, subtitle_langs=None, download_reading_audio=False, return_manifest=False
+):
+    gatherer = DLTaskGatherer(
+        soc=soc,
+        outdir=outdir,
+        subtitle_langs=subtitle_langs,
+        download_reading_audio=download_reading_audio,
+    )
+    dl_tasks = gatherer.gather()
+    if return_manifest:
+        return dl_tasks, gatherer.audio_manifest
+    return dl_tasks
+
+
+def _postprocess_reading_audio(
+    audio_manifest,
+    *,
+    generate_subtitle_files=False,
+    generate_mp4=False,
+    alignment_device='auto',
+    alignment_language='en',
+    alignment_model=None,
+):
+    """Generate optional subtitle and MP4 files after downloads complete."""
+
+    if not (generate_subtitle_files or generate_mp4):
+        return
+
+    from dl_coursera import reading_audio
+
+    for entry in audio_manifest or []:
+        audio_path = entry.get('audio')
+        basename = entry.get('basename')
+        if not audio_path or not basename or not os.path.isfile(audio_path):
+            logging.warning(
+                '[reading-audio] skipping post-processing; audio file is missing: %s',
+                audio_path,
+            )
+            continue
+
+        output_base = os.path.join(os.path.dirname(audio_path), basename)
+        name = entry.get('name') or basename
+
+        if generate_subtitle_files:
+            text = entry.get('text') or ''
+            if not text.strip():
+                logging.warning(
+                    '[reading-audio] skipping subtitles for %s; reading text is empty',
+                    name,
+                )
+            else:
+                try:
+                    segments, paths = reading_audio.generate_subtitles(
+                        audio_path,
+                        text,
+                        output_base,
+                        language=alignment_language,
+                        device=alignment_device,
+                        alignment_model=alignment_model,
+                    )
+                    logging.info(
+                        '[reading-audio] wrote %d subtitle cues for %s: %s',
+                        len(segments),
+                        name,
+                        ', '.join(paths),
+                    )
+                except Exception as exc:
+                    logging.error(
+                        '[reading-audio] subtitle generation failed for %s: %s: %s',
+                        name,
+                        type(exc).__name__,
+                        exc,
+                    )
+
+        if generate_mp4:
+            try:
+                output_path = reading_audio.create_mp4(
+                    audio_path, output_base + '.mp4'
+                )
+                logging.info('[reading-audio] wrote MP4 for %s: %s', name, output_path)
+            except Exception as exc:
+                logging.error(
+                    '[reading-audio] MP4 generation failed for %s: %s: %s',
+                    name,
+                    type(exc).__name__,
+                    exc,
+                )
 
 
 def download(dl_tasks):
@@ -261,11 +354,56 @@ def main():
         ),
     )
     parser.add_argument(
+        '--download-reading-audio',
+        action='store_true',
+        help='download narration audio for reading supplements',
+    )
+    parser.add_argument(
+        '--generate-audio-subtitles',
+        action='store_true',
+        help=(
+            'generate external SRT/ASS subtitles by forced alignment '
+            '(requires WhisperX; implies --download-reading-audio)'
+        ),
+    )
+    parser.add_argument(
+        '--generate-audio-mp4',
+        action='store_true',
+        help=(
+            'package narration audio into a lightweight H.264 MP4 '
+            '(requires FFmpeg; implies --download-reading-audio)'
+        ),
+    )
+    parser.add_argument(
+        '--alignment-device',
+        choices=['auto', 'cpu', 'cuda'],
+        default='auto',
+        help='forced-alignment device. Default: auto (CUDA when available, otherwise CPU).',
+    )
+    parser.add_argument(
+        '--alignment-language',
+        default='en',
+        help='forced-alignment language code. Default: en.',
+    )
+    parser.add_argument(
+        '--alignment-model',
+        default=None,
+        help='optional WhisperX alignment model name. Default: auto for the language.',
+    )
+    parser.add_argument(
         '--version', action='version', version='%%(prog)s %s' % dl_coursera.app_version
     )
     parser.add_argument('slug', help='slug of the specialization/course')
 
     args = vars(parser.parse_args())
+    args['download_reading_audio'] = any(
+        args[key]
+        for key in (
+            'download_reading_audio',
+            'generate_audio_subtitles',
+            'generate_audio_mp4',
+        )
+    )
 
     latest_version = get_latest_app_version()
     current_version = get_current_app_version()
@@ -282,11 +420,33 @@ def main():
     config_logger(_file_log(outdir, slug))
     _refresh_cache(outdir, slug, args)
 
-    soc = crawl(args['cookies'], slug, outdir, args['spec'], args['quiz'])
+    soc = crawl(
+        args['cookies'],
+        slug,
+        outdir,
+        args['spec'],
+        args['quiz'],
+        args['download_reading_audio'],
+    )
 
-    dl_tasks = gather_dl_tasks(outdir, soc, args['subtitles'])
+    dl_tasks, audio_manifest = gather_dl_tasks(
+        outdir,
+        soc,
+        args['subtitles'],
+        args['download_reading_audio'],
+        return_manifest=True,
+    )
 
     download(dl_tasks)
+
+    _postprocess_reading_audio(
+        audio_manifest,
+        generate_subtitle_files=args['generate_audio_subtitles'],
+        generate_mp4=args['generate_audio_mp4'],
+        alignment_device=args['alignment_device'],
+        alignment_language=args['alignment_language'],
+        alignment_model=args['alignment_model'],
+    )
 
     sys.stderr.flush()
     print('Done :-)')

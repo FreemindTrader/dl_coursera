@@ -4,6 +4,9 @@
 
 - [x] Download lectures (videos, subtitles, slides)
 - [x] Download reading materials
+- [x] Download reading narration audio (optional)
+- [x] Generate external SRT/ASS subtitles for narration (optional)
+- [x] Generate lightweight SKYBOX-compatible MP4 containers (optional)
 - [x] Download quizzes
 - [ ] Download jupyter notebooks
 - [x] Generate a playlist for each course
@@ -63,8 +66,56 @@ Alternatively, you can download `dl_coursera` as a single executable from [https
 
    * `--quiz`: include quizzes
    * `--subtitles <languages>`: comma-separated subtitle language codes without spaces, e.g. `en,zh-CN`. Typical codes: `en`, `zh-CN`, `es`, `fr`, `de`, `pt-BR`, `ja`, `ko`, `ru`, `it`, `ar`, `hi`. Default: download the only available language; otherwise English if available.
+   * `--download-reading-audio`: download narration audio for reading supplements and add an offline audio player to the reading HTML.
+   * `--generate-audio-subtitles`: generate external `.srt` and `.ass` files by forced alignment. Requires WhisperX and implies `--download-reading-audio`.
+   * `--generate-audio-mp4`: package narration audio in a lightweight H.264 MP4 for SKYBOX. Requires FFmpeg and implies `--download-reading-audio`.
+   * `--alignment-device <auto|cpu|cuda>`: forced-alignment device. Default: `auto` (CUDA when available, otherwise CPU).
+   * `--alignment-language <code>`: forced-alignment language. Default: `en`.
+   * `--alignment-model <name>`: optional WhisperX alignment model override. Default: automatic for the language.
 
    ![](doc/run.png)
+
+## Reading narration and SKYBOX
+
+All new options are off by default, so existing course downloads are unchanged.
+
+```
+# Download reading narration only
+dl_coursera --cookies cookies.txt --outdir output --download-reading-audio slug
+
+# Download narration and generate external subtitles (WhisperX required)
+dl_coursera --cookies cookies.txt --outdir output --generate-audio-subtitles slug
+
+# Download narration and create a SKYBOX playback MP4 (FFmpeg required)
+dl_coursera --cookies cookies.txt --outdir output --generate-audio-mp4 slug
+```
+
+`--generate-audio-subtitles` and `--generate-audio-mp4` imply `--download-reading-audio`.
+Subtitles are produced only when forced alignment yields reliable timestamps; low-confidence
+or unmatched passages are omitted rather than given invented timings. Coverage may therefore
+be partial when narration text contains navigation labels or other non-spoken material.
+Subtitles stay external — they are never burned into the MP4.
+
+For each narrated reading, related files share one sanitized basename and stay beside the
+HTML, for example:
+
+```
+01@Course Overview.html
+01@Course Overview.mp3
+01@Course Overview.mp4
+01@Course Overview.ass
+01@Course Overview.srt
+```
+
+The HTML uses a relative path to the local audio file and remains readable when narration
+is unavailable. FFmpeg must be installed for MP4 generation. WhisperX is needed only for
+subtitle generation; install it with `pip install whisperx` (or `pip install "whisperx[fast]"`
+for accelerated alignment) in a Python 3.10–3.13 environment. CPU fallback is automatic
+when CUDA is unavailable. WhisperX may also need `python -m nltk.downloader punkt_tab`.
+
+SKYBOX playback itself has not been verified on a headset. The MP4 is a conventional
+H.264 container with external ASS/SRT subtitles and should be tested in SKYBOX before
+relying on it for a course.
 
 ## Note
 
