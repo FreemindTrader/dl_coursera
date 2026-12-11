@@ -44,13 +44,12 @@ course run and SKYBOX headset playback are not verified.
 
 ## In progress
 
-- Local commit of the authorized code, test, documentation and report paths only.
+- Nothing pending for this objective; the authorized local commit was made.
 
 ## Next executable step
 
-1. Commit only code/test/doc/knowledge/report paths with a descriptive message.
-2. Report the commit hash in the completion message.
-3. Do not push.
+1. No further local action unless the owner requests a change.
+2. Do not push or publish without explicit authorization.
 
 ## Blocked decisions required from owner
 
