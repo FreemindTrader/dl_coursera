@@ -68,11 +68,20 @@ class DownloaderBuiltin(DownloaderTS):
     def _dl(self, *, url, filename):
         os.makedirs(os.path.dirname(filename), exist_ok=True)
 
-        with requests.get(url, stream=True) as r:
-            r.raise_for_status()
-            r.raw.decode_content = True
-            with open(filename, 'wb') as ofs:
-                shutil.copyfileobj(r.raw, ofs)
+        partial = filename + '.part'
+        try:
+            with requests.get(url, stream=True) as r:
+                r.raise_for_status()
+                r.raw.decode_content = True
+                with open(partial, 'wb') as ofs:
+                    shutil.copyfileobj(r.raw, ofs)
+            os.replace(partial, filename)
+        except BaseException:
+            try:
+                os.remove(partial)
+            except OSError:
+                pass
+            raise
 
 
 class CheckExeMixIn:

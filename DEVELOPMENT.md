@@ -94,6 +94,45 @@ For real media, `../validation_media_export/validate_real_export.py` exercises a
 profiles against a saved course and checks source immutability, durations, streams, HTML
 dependencies, and the incremental second run.
 
+## Download completeness
+
+`dl_coursera/completeness.py` is a read-only auditor plus a live-outline reader:
+
+| Function | Responsibility |
+| --- | --- |
+| `fetch_inventory(cookies_file, slug)` | Read `onDemandCourseMaterials.v2` and list every item, including locked and unsupported types |
+| `cached_inventory(course_dir)` | Offline inventory from `.cache/crawl.json`, including `skippedItems` recorded by the crawler |
+| `cached_assets(course_dir)` | Advertised asset names per item from the cache |
+| `verify_course(course_dir, inventory)` | Classify every item and build the report dictionary |
+| `verify_and_report(...)` | Resolve the inventory, write JSON, print the summary, return `(report, exit_code)` |
+
+Contracts:
+
+* A page is `COMPLETE` only when its HTML has meaningful content and every local
+  `src`/`href` resolves. Percent-encoded names (`my%20chart.png`), `name (2).ext`
+  collision suffixes and case differences are resolved before a reference is called
+  missing.
+* HTML filenames must equal downloaded filenames. `markup.normalize_asset_names()` runs
+  before `CML.to_html()` for every download folder, so `<img src>` cannot drift from the
+  file written by `DLTaskGatherer`.
+* The auditor writes only the requested report file and never mutates the archive.
+* Unsupported, locked and skipped items are reported with title, type and reason. The
+  crawler records them in `course['skippedItems']` so an offline audit can still name
+  them; a cache produced by an older version has no such records.
+* `DownloaderBuiltin` writes `<file>.part` and renames on success, leaving no truncated
+  asset when a transfer or process fails. `download()` returns permanently failed tasks;
+  the CLI logs them and exits non-zero.
+* With `--spec`, each child course is audited separately and writes its own report.
+
+Focused tests:
+
+```
+$ python -m unittest test.test_markup_assets test.test_completeness -v
+```
+
+For a real check, `../validation_coursera_completeness/` holds the audit report and log of
+an authenticated download of the saved validation course.
+
 Build a source distribution and wheel with:
 
 ```

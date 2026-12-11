@@ -1,6 +1,6 @@
-# Testing evidence: reading narration and media export
+# Testing evidence: reading narration, media export and download completeness
 
-Repository: `FreemindTrader/dl_coursera` · Branch: `feature/media-library-export` · Base commit: `aed415a` · Date: 2026-12-11
+Repository: `FreemindTrader/dl_coursera` · Branch: `fix/complete-coursera-supplements` · Base commit: `9014134` · Date: 2026-12-11
 
 ## Environment
 
@@ -14,10 +14,16 @@ Repository: `FreemindTrader/dl_coursera` · Branch: `feature/media-library-expor
 
 | Command | Result |
 |---|---|
-| `python -m unittest discover -s test -t .` | `Ran 58 tests in 11.031s` — `OK (skipped=2)` |
-| `python dl_coursera_run.py --help` | exit 0; lists all six audio flags and nine media-export flags |
+| `python -m unittest discover -s test -t .` | `Ran 82 tests in 15.669s` — `OK (skipped=2)` |
+| `python dl_coursera_run.py --help` | exit 0; lists the audio, media-export and completeness flags |
 | `python -m compileall -q dl_coursera dl_coursera_run.py` | exit 0 |
 | `git diff --check` | exit 0; no whitespace errors |
+| Full authenticated download + `--verify-download` | exit 0 after `9m 56s`; 16 MP4, 16 SRT, 15 MP3, 17 HTML, 2 PNG, 598 MB; 0 failed tasks, 0 `.part` files |
+| Live audit of the full run | `items=44 complete=33 partial=0 missing=0 unsupported=8 restricted=3` |
+| Offline audit of the same archive (no cookies) | identical totals, `inventory=cache` |
+| Live vs cache report comparison | per-item statuses and missing assets identical |
+| Old partial archive audit | `items=33 complete=4 partial=13 missing=16` (correctly reports the spot-download gaps) |
+| Rendered table check | `Reading: Comprehensive Guide` has 4 tables; 14 `<th>` cells with text such as `Term`, `Definition`, `Examples/Use Cases` |
 | `validate_real_export.py` SKYBOX/Plex/Jellyfin | all profiles exit 0; 2 entries each; source archive 105 files unchanged |
 | SKYBOX real export | `S01E01/E02` MP4 + ASS + SRT, durations `265.944` / `29.376 s`, audio mp3 present, no subtitle stream, HTML 3 refs checked / 0 missing |
 | Plex/Jellyfin real export | MKV with h264 + mp3 + ass + subrip tracks, durations `265.944` / `29.376 s` |
@@ -31,16 +37,21 @@ Repository: `FreemindTrader/dl_coursera` · Branch: `feature/media-library-expor
 
 ## Coverage notes
 
-- 58 tests cover branch selection, signed-URL extension handling, audio task creation,
-  HTML audio player, cache invalidation, CLI flags, WhisperX mapping with a fake module,
-  all-word preservation with sentence-level confidence, unresolved reporting, SRT/ASS
-  writing and two-line wrapping, MP4 command construction and exact duration.
+- The narration/media tests cover branch selection, signed-URL extension handling, audio task
+  creation, HTML audio player, cache invalidation, CLI flags, WhisperX mapping with a fake
+  module, all-word preservation with sentence-level confidence, unresolved reporting,
+  SRT/ASS writing and two-line wrapping, MP4 command construction and exact duration.
 - Media-export tests cover metadata ordering, duplicate titles, safe names, byte-aware
   truncation, reserved names, subtitle language association, HTML dependency rewriting,
   skybox copy, Plex embedding, mkvmerge/FFmpeg commands, fallback, real language metadata,
   dry run, hardlink, incremental reuse, conflict preservation, explicit replace, export-only
   CLI without cookies, and rejection of outputs inside the archive.
 - Two authenticated API tests are skipped because `DL_COURSERA_COOKIES_BASE64` is unset.
-- Full authenticated Coursera download integration was not run. Real export tests used the
-  saved narration and CML transcripts under `validation_second_lesson/`.
+- Completeness tests cover asset-name sanitization/extension/uniqueness, `<img>` attribute
+  preservation, atomic `.part` downloads, percent-decoded local references, per-item
+  statuses (`COMPLETE`/`PARTIAL`/`MISSING`/`UNSUPPORTED`/`ACCESS-RESTRICTED`), content
+  counts, report JSON writing, default report location, and CLI exit codes.
+- The full authenticated run used `validation_second_lesson/cookies.txt` (read-only) and
+  wrote to `validation_coursera_completeness/full-run`; it did not modify the saved
+  archive under `validation_second_lesson/out`.
 - Plex, Jellyfin, Emby, and SKYBOX application playback was not tested.

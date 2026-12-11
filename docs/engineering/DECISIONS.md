@@ -1,6 +1,6 @@
-# Engineering decisions: reading narration and media export
+# Engineering decisions: reading narration, media export and download completeness
 
-Repository: `FreemindTrader/dl_coursera` · Branch: `feature/media-library-export` · Base commit: `aed415a` · Date: 2026-12-11
+Repository: `FreemindTrader/dl_coursera` · Branch: `fix/complete-coursera-supplements` · Base commit: `9014134` · Date: 2026-12-11
 
 | Decision | Rationale | Evidence |
 |---|---|---|
@@ -27,3 +27,9 @@ Repository: `FreemindTrader/dl_coursera` · Branch: `feature/media-library-expor
 | Use `und` for subtitles without a language suffix. | Guessing a language would fabricate metadata; generated reading subtitles carry no language. | `subtitles.py` language parsing; Plex manifest `language: null` |
 | Copy the shared `resource/` tree once per show and rewrite only copied HTML. | Offline reading HTML otherwise loses KaTeX/jQuery dependencies; rewriting the archive would violate immutability. | Real export: 3 HTML refs checked, 0 missing; source unchanged |
 | Do not reuse code from `coursera-dl-plex-importer`. | The repository has no LICENSE file, so redistribution is not granted. Its documented behaviour was used as a functional reference only. | License inspection; `COURSERA_MEDIA_LIBRARY_INTEGRATION.md` |
+| Audit completeness per outline item, not per folder. | A present HTML page can still be unusable offline; item-level status exposes the exact missing asset instead of a coarse directory count. | `completeness.verify_course()`; `test_statuses_are_classified_per_item` |
+| Sanitize and uniquify asset names before rendering HTML. | The HTML `src` must equal the downloaded filename; duplicate or Windows-hostile names previously could collide or fail to resolve. | `markup.normalize_asset_names()`; `test_duplicate_names_get_stable_case_insensitive_suffixes` |
+| Resolve percent-encoded local references in the audit. | Browsers decode `%20`; comparing the raw attribute would report an existing file as missing. | `_content_stats()` uses `unquote`; `test_text_images_tables_lists_and_code_are_counted` |
+| Write downloads to `.part` and rename on success. | A failed or interrupted transfer must not leave a truncated asset that looks downloaded; the next run repairs it. | `DownloaderBuiltin._dl()`; `test_interrupted_stream_leaves_no_partial_file` |
+| Report unsupported, locked and skipped items instead of dropping them. | The user must be able to find labs, coach items and quizzes online even when they cannot be downloaded. | `course['skippedItems']`; `test_unsupported_items_keep_title_type_and_reason` |
+| Exit non-zero on download failures and incomplete audits. | Printing `Done :-)` after losing assets is a silent data-loss signal; a non-zero exit makes the gap visible to users and scripts. | `dl_coursera_run.main()`; `VerifyOnlyCliTests` |

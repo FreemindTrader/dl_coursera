@@ -283,8 +283,10 @@ def _postprocess_reading_audio(
 
 
 def download(dl_tasks):
+    """Download every task and return the tasks that failed permanently."""
+
     if len(dl_tasks) == 0:
-        return
+        return []
 
     with TaskScheduler() as ts:
         with tqdm(
@@ -302,7 +304,85 @@ def download(dl_tasks):
 
             ts.start(n_worker=1, hook_done=_hook_done, hook_retry=_hook_retry)
             _cls_downloader = DownloaderBuiltin
-            _cls_downloader(dl_tasks=dl_tasks, ts=ts).download()
+            return _cls_downloader(dl_tasks=dl_tasks, ts=ts).download()
+
+
+def _report_download_failures(failures):
+    if not failures:
+        return
+    logging.error(
+        '#Download failures: %d task(s) did not complete after all retries',
+        len(failures),
+    )
+    for task, tb_msg in failures:
+        filename = (task.kwargs or {}).get('filename', '?')
+        last_line = (tb_msg or '').strip().splitlines()[-1] if tb_msg else ''
+        logging.error('[download-failed] %s: %s', filename, last_line)
+
+
+def _completeness_report_path(outdir, slug):
+    return os.path.join(outdir, slug, 'completeness-report.json')
+
+
+def _audit_course_dirs(course_dir, *, is_spec=False, cookies_file=None, report_path=None):
+    """Audit one course, or every course of a specialization."""
+
+    if not is_spec:
+        target = report_path or _completeness_report_path(
+            os.path.dirname(os.path.normpath(course_dir)),
+            os.path.basename(os.path.normpath(course_dir)),
+        )
+        _, code = _audit_download(
+            course_dir, cookies_file=cookies_file, report_path=target
+        )
+        return code
+
+    code = 0
+    for name in sorted(os.listdir(course_dir)):
+        path = os.path.join(course_dir, name)
+        if name.startswith('.') or not os.path.isdir(path):
+            continue
+        target = report_path
+        if target:
+            target = os.path.join(target, name + '.json')
+        else:
+            target = _completeness_report_path(course_dir, name)
+        _, sub_code = _audit_download(
+            path, cookies_file=cookies_file, report_path=target
+        )
+        code = code or sub_code
+    return code
+
+
+def _audit_download(
+    course_dir,
+    *,
+    cookies_file=None,
+    report_path=None,
+):
+    """Audit the finished download and never let a silent gap pass."""
+
+    from dl_coursera import completeness
+
+    inventory = None
+    if cookies_file:
+        try:
+            inventory = completeness.fetch_inventory(
+                cookies_file, os.path.basename(os.path.normpath(course_dir))
+            )
+        except Exception as exc:
+            logging.warning(
+                '[completeness] live inventory failed (%s: %s); '
+                'falling back to the crawl cache',
+                type(exc).__name__,
+                exc,
+            )
+    report, code = completeness.verify_and_report(
+        course_dir,
+        inventory=inventory,
+        report_path=report_path,
+    )
+    return report, code
 
 
 def config_logger(logfile: str):
@@ -411,6 +491,32 @@ def main():
     )
     media_cli.add_arguments(parser)
     parser.add_argument(
+        '--verify-download',
+        action='store_true',
+        help=(
+            'after downloading, audit every outline item and write '
+            'completeness-report.json; exit non-zero when content is missing'
+        ),
+    )
+    parser.add_argument(
+        '--verify-only',
+        action='store_true',
+        help=(
+            'audit an existing download without crawling or downloading; '
+            'works offline and does not require --cookies'
+        ),
+    )
+    parser.add_argument(
+        '--completeness-report',
+        metavar='PATH',
+        default=None,
+        help=(
+            'path of the JSON completeness report. '
+            'Default: <outdir>/<slug>/completeness-report.json. '
+            'With --spec, PATH is a directory receiving one report per course'
+        ),
+    )
+    parser.add_argument(
         '--version', action='version', version='%%(prog)s %s' % dl_coursera.app_version
     )
     parser.add_argument(
@@ -423,10 +529,21 @@ def main():
     if args['media_export_only']:
         args['export_media_library'] = True
     else:
-        if not args['cookies']:
-            parser.error('--cookies is required unless --media-export-only is used')
-        if not args['slug']:
-            parser.error('slug is required unless --media-export-only is used')
+        if args['verify_only']:
+            if args['export_media_library']:
+                parser.error(
+                    '--verify-only cannot be combined with media library export'
+                )
+            if not args['slug']:
+                parser.error('slug is required with --verify-only')
+        else:
+            if not args['cookies']:
+                parser.error(
+                    '--cookies is required unless --media-export-only '
+                    'or --verify-only is used'
+                )
+            if not args['slug']:
+                parser.error('slug is required unless --media-export-only is used')
     args['download_reading_audio'] = any(
         args[key]
         for key in (
@@ -439,6 +556,22 @@ def main():
     if args['media_export_only']:
         logging.basicConfig(level=logging.INFO)
         code = media_cli.run(args)
+        sys.stderr.flush()
+        sys.exit(code)
+
+    if args['verify_only']:
+        logging.basicConfig(level=logging.INFO)
+        outdir = args['outdir']
+        slug = args['slug']
+        course_dir = os.path.join(outdir, slug)
+        if not os.path.isdir(course_dir):
+            parser.error('course directory does not exist: %s' % course_dir)
+        code = _audit_course_dirs(
+            course_dir,
+            is_spec=args['spec'],
+            cookies_file=args['cookies'],
+            report_path=args['completeness_report'],
+        )
         sys.stderr.flush()
         sys.exit(code)
 
@@ -474,7 +607,8 @@ def main():
         return_manifest=True,
     )
 
-    download(dl_tasks)
+    download_failures = download(dl_tasks)
+    _report_download_failures(download_failures)
 
     _postprocess_reading_audio(
         audio_manifest,
@@ -491,7 +625,27 @@ def main():
         if code:
             logging.warning('[media-export] media library export completed with errors')
 
+    audit_code = 0
+    if args['verify_download'] or args['completeness_report']:
+        audit_code = _audit_course_dirs(
+            os.path.join(outdir, slug),
+            is_spec=args['spec'],
+            cookies_file=args['cookies'],
+            report_path=args['completeness_report'],
+        )
+
     sys.stderr.flush()
+    if download_failures:
+        print(
+            'Finished, but %d download task(s) failed. '
+            'Re-run to retry the missing files; see %s.'
+            % (len(download_failures), _file_log(outdir, slug)),
+            file=sys.stderr,
+            flush=True,
+        )
+        sys.exit(1)
+    if audit_code:
+        sys.exit(1)
     print('Done :-)')
 
 

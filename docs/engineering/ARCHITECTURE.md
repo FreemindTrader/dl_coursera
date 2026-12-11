@@ -1,7 +1,7 @@
-# Architecture: reading narration and media-library export
+# Architecture: reading narration, media-library export and download completeness
 
 Repository: `FreemindTrader/dl_coursera` local checkout
-Branch: `feature/media-library-export` · base commit: `aed415a` · date: 2026-12-11
+Branch: `fix/complete-coursera-supplements` · base commit: `9014134` · date: 2026-12-11
 
 ## Download flow
 
@@ -15,6 +15,9 @@ Branch: `feature/media-library-export` · base commit: `aed415a` · date: 2026-1
      external subtitles, the coverage report, and the lightweight MP4.
    - Media export flags run after downloads, or bypass crawl/login entirely with
      `--media-export-only`.
+   - `--verify-download`, `--verify-only` and `--completeness-report` run
+     `dl_coursera/completeness.py`; the audit exits non-zero when supported content is
+     missing.
 
 2. **`dl_coursera/Crawler.py` + `dl_coursera/define.py`**
    - The active course session's `branchId` is resolved via
@@ -59,6 +62,31 @@ dl_coursera/media_export/
   organizer.py   scan, plan, conflicts, hardlinks, execute
   cli.py         --media-* arguments, export-only discovery
 ```
+
+## Download completeness audit
+
+```text
+dl_coursera/completeness.py
+  InventoryItem        one outline item: module/lesson context, type, title, slug, locked
+  fetch_inventory()    live onDemandCourseMaterials.v2 outline; includes unsupported types
+  cached_inventory()   offline outline from crawl.json plus course['skippedItems']
+  cached_assets()      advertised asset names per item
+  verify_course()      per-item status, missing assets, content counts, totals
+  verify_and_report()  inventory + report JSON + summary + exit code
+```
+
+Key contracts:
+
+* Status is per outline item, not per folder: `COMPLETE`, `PARTIAL`, `MISSING`,
+  `UNSUPPORTED`, `ACCESS-RESTRICTED`, `NOT-APPLICABLE`.
+* A local `src`/`href` is resolved after percent-decoding; a missing file makes the item
+  `PARTIAL` even when the HTML exists.
+* `UNSUPPORTED` and `ACCESS-RESTRICTED` entries keep title, type and reason so the user
+  can reach them online. They never count as missing.
+* Asset names are normalized (`markup.normalize_asset_names`) before HTML rendering, so
+  rendered names equal downloaded names and duplicates become `name (2).ext`.
+* Downloads are written to `<file>.part` and renamed on success. Failed tasks are logged
+  and make the run exit non-zero.
 
 Key contracts:
 

@@ -12,7 +12,7 @@ import requests
 from .define import *
 
 from .lib.misc import format_dict, TmpFile
-from .markup import CML
+from .markup import CML, normalize_asset_names
 
 PRIO_SPEC = 'A'
 PRIO_COURSE = 'B'
@@ -24,6 +24,17 @@ QUIZ_TYPE_NAMES = [
     'quiz',
     'assessOpenSinglePage',
 ]
+
+UNSUPPORTED_TYPE_NAMES = {
+    'exam',
+    'phasedPeer',
+    'discussionPrompt',
+    'gradedProgramming',
+    'programming',
+    'ungradedLti',
+    'notebook',
+    'ungradedLab',
+}
 
 def _active_branch_id(sess, course_id):
     """Return the branch id of the most recent active course session."""
@@ -574,28 +585,32 @@ class Crawler:
             d = Crawler._get(sess, URL_COURSE_2(course['slug']))['linked']
 
             id2item = {}
+            id2skip = {}
             for _ in d['onDemandCourseMaterialItems.v2']:
                 typeName = _['contentSummary']['typeName']
-                if typeName in [
-                    'exam',
-                    'phasedPeer',
-                    'discussionPrompt',
-                    'gradedProgramming',
-                    'programming',
-                    'ungradedLti',
-                    'notebook',
-                    'ungradedLab',
-                ]:
-                    continue
-
-                if typeName not in ['lecture', 'supplement'] + QUIZ_TYPE_NAMES:
+                reason = None
+                if typeName in UNSUPPORTED_TYPE_NAMES:
+                    reason = 'item type is not supported by the downloader'
+                elif typeName not in ['lecture', 'supplement'] + QUIZ_TYPE_NAMES:
                     logging.warning(
                         '[crawl_course] unknown typeName=%s\n%s' % (typeName, _)
                     )
-                    continue
-
-                if _.get('isLocked'):
+                    reason = 'unknown item type: %s' % typeName
+                elif _.get('isLocked'):
                     logging.info('[crawl_course] locked item: %s' % _)
+                    reason = 'item is locked for this account'
+                elif typeName in QUIZ_TYPE_NAMES and not self._include_quiz:
+                    reason = 'quiz was not crawled or downloaded (use --quiz)'
+
+                if reason:
+                    id2skip[_['id']] = {
+                        'id': _['id'],
+                        'type': typeName,
+                        'title': _['name'],
+                        'slug': _['slug'],
+                        'reason': reason,
+                        'locked': bool(_.get('isLocked')),
+                    }
                     continue
 
                 if typeName == 'lecture':
@@ -607,12 +622,16 @@ class Crawler:
                         id_=_['id'], name=_['name'], slug=_['slug']
                     )
                 elif typeName in QUIZ_TYPE_NAMES and self._include_quiz:
-                    id2item[_['id']] = CourseMaterialQuiz(
+                    quiz = CourseMaterialQuiz(
                         id_=_['id'], name=_['name'], slug=_['slug']
                     )
+                    quiz['contentType'] = typeName
+                    id2item[_['id']] = quiz
 
             id2lesson = {}
+            id2lesson_raw = {}
             for _ in d['onDemandCourseMaterialLessons.v1']:
+                id2lesson_raw[_['id']] = _
                 lesson = CourseMaterialLesson(
                     id_=_['id'], name=_['name'], slug=_['slug']
                 )
@@ -637,6 +656,35 @@ class Crawler:
                 if len(module['lessons']) > 0:
                     course['modules'].append(module)
 
+            if id2skip:
+                for module_index, module_raw in enumerate(
+                    d['onDemandCourseMaterialModules.v1']
+                ):
+                    for lesson_index, lesson_id in enumerate(
+                        module_raw.get('lessonIds') or []
+                    ):
+                        lesson_raw = id2lesson_raw.get(lesson_id) or {}
+                        for position, item_id in enumerate(
+                            lesson_raw.get('itemIds') or []
+                        ):
+                            skipped = id2skip.get(item_id)
+                            if skipped is None:
+                                continue
+                            course['skippedItems'].append(
+                                dict(
+                                    skipped,
+                                    module_id=module_raw.get('id'),
+                                    module_slug=module_raw.get('slug'),
+                                    module_title=module_raw.get('name'),
+                                    module_index=module_index,
+                                    lesson_id=lesson_raw.get('id'),
+                                    lesson_slug=lesson_raw.get('slug'),
+                                    lesson_title=lesson_raw.get('name'),
+                                    lesson_index=lesson_index,
+                                    position=position,
+                                )
+                            )
+
             # ------
 
             crawl_course_references(course=course)
@@ -651,9 +699,10 @@ class Crawler:
                         elif item['type'] == 'Quiz':
                             crawl_quiz(course=course, quiz=item)
 
-        def _cook_cml_parts(course, cml: CML):
+        def _cook_cml_parts(course, cml: CML, used_asset_names=None):
             assets, assetIDs, refids = cml.get_resources()
             assets += crawl_assets(assetIDs)
+            normalize_asset_names(assets, used_asset_names)
             html = cml.to_html(assets=assets)
 
             for refid in refids:
@@ -661,12 +710,14 @@ class Crawler:
 
             return html, assets
 
-        def _cook_cml(course, cml: CML):
-            html, assets = _cook_cml_parts(course, cml)
+        def _cook_cml(course, cml: CML, used_asset_names=None):
+            html, assets = _cook_cml_parts(course, cml, used_asset_names)
             text = ' '.join(bs4.BeautifulSoup(html, 'html.parser').stripped_strings)
             return CourseMaterialSupplementItemCML(
                 html=html, assets=assets, text=text
             )
+
+        reference_asset_names = set()
 
         def _crawl_course_ref(course, id_ref=None):
             if not id_ref:
@@ -688,7 +739,9 @@ class Crawler:
                 typeName = _['typeName']
                 if typeName == 'cml':
                     cml = CML(_['definition']['value'])
-                    itemId2ref[_['id']]['item'] = _cook_cml(course, cml)
+                    itemId2ref[_['id']]['item'] = _cook_cml(
+                        course, cml, reference_asset_names
+                    )
                 else:
                     logging.warning(
                         "[_crawl_course_ref] unknown typeName=%s\n%s" % (typeName, _)
@@ -764,6 +817,7 @@ class Crawler:
                     )
 
             assets += crawl_assets(assetIDs)
+            normalize_asset_names(assets)
             lecture['assets'] = assets
 
         @ts.register_task(
@@ -775,11 +829,14 @@ class Crawler:
         )
         def crawl_supplement(course, supplement):
             d = Crawler._get(sess, URL_SUPPLEMENT(course['id'], supplement['id']))
+            used_asset_names = set()
             for _ in d['linked']['openCourseAssets.v1']:
                 typeName = _['typeName']
                 if typeName == 'cml':
                     cml = CML(_['definition']['value'])
-                    supplement['items'].append(_cook_cml(course, cml))
+                    supplement['items'].append(
+                        _cook_cml(course, cml, used_asset_names)
+                    )
                 else:
                     logging.warning(
                         "[crawl_supplement] unknown typeName=%s\n%s" % (typeName, _)

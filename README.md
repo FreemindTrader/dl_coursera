@@ -9,6 +9,7 @@
 - [x] Generate lightweight SKYBOX-compatible MP4 containers (optional)
 - [x] Download quizzes
 - [ ] Download jupyter notebooks
+- [x] Verify that every downloaded item is complete offline
 - [x] Generate a playlist for each course
 - [x] Select subtitle language(s)
 
@@ -73,6 +74,9 @@ Alternatively, you can download `dl_coursera` as a single executable from [https
    * `--alignment-language <code>`: forced-alignment language. Default: `en`.
    * `--alignment-model <name>`: optional WhisperX alignment model override. Default: automatic for the language.
    * `--export-media-library`, `--media-export-only`, `--media-profile`, `--media-output`, `--media-dry-run`, `--media-copy-mode`, `--media-embed-subtitles`, `--media-season-mode`, `--media-replace`: organize downloads into a SKYBOX, Plex, or Jellyfin library. See [Media Library Export](#media-library-export).
+   * `--verify-download`: after downloading, audit every outline item and write `completeness-report.json`; exits non-zero when content is missing.
+   * `--verify-only`: audit an existing download without crawling or downloading; works offline and does not need `--cookies`.
+   * `--completeness-report <path>`: report location; default `<outdir>/<slug>/completeness-report.json`.
 
    ![](doc/run.png)
 
@@ -220,6 +224,45 @@ and library scans have not been tested here.
 Known limitations: generated narration subtitles have no language code and are embedded
 as `und`; cross-page HTML links are not exported; and assets with a pre-existing name are
 kept rather than overwritten unless `--media-replace` is used.
+
+## Download completeness
+
+A reading page is useless offline when its HTML exists but an image, table, narration
+audio or shared `resource/` file is missing. Asset filenames are sanitized and made unique
+per download folder, so the names printed in the HTML always match the files on disk.
+Every download is written to `<file>.part` and renamed only after the transfer succeeds;
+a task that still fails after all retries is reported and makes the command exit non-zero
+instead of printing `Done :-)`.
+
+```
+# Download and audit in one run
+dl_coursera --cookies cookies.txt --outdir output --download-reading-audio \
+    --verify-download slug
+
+# Audit an existing download without cookies or network access
+dl_coursera --verify-only --outdir output slug
+```
+
+`--verify-only` needs no cookies. With `--cookies` the audit reads the live outline, which
+also lists item types that are never downloaded; without cookies it uses
+`.cache/crawl.json`, which records the items the crawler skipped.
+
+The report has one entry per outline item with module, lesson, position, type, title,
+`online_available`, `download_status`, `verification_result`, expected and actual files,
+missing assets, failure reason, and content counts (text characters, images, tables,
+lists, code blocks, local references). Status values:
+
+* `COMPLETE`: the item's output exists and every local reference resolves.
+* `PARTIAL`: the item exists but an asset or reference is missing.
+* `MISSING`: a supported item was not downloaded at all.
+* `UNSUPPORTED`: the item type is not downloadable (for example `ungradedLti` or
+  `coach`); the reason says so.
+* `ACCESS-RESTRICTED`: the item is locked for this account or only hosted externally.
+* `NOT-APPLICABLE`: reserved for items that do not produce local output.
+
+Unsupported, locked and skipped items keep their title, type and reason in the report, so
+they can still be found on Coursera; nothing is silently dropped. Quizzes are listed as
+`UNSUPPORTED` with `use --quiz` unless `--quiz` was passed.
 
 ## Note
 

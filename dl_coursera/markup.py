@@ -1,8 +1,9 @@
 import logging
 import copy
+import os
 import re
 
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 import bs4
 
@@ -22,6 +23,50 @@ def _is_tag(e):
 
 def _has_no_child(tag):
     return len(tag.contents) == 0
+
+
+_INVALID_ASSET_CHARS = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
+_RESERVED_ASSET_NAMES = {
+    'con',
+    'prn',
+    'aux',
+    'nul',
+    *(f'com{i}' for i in range(1, 10)),
+    *(f'lpt{i}' for i in range(1, 10)),
+}
+
+
+def sanitize_asset_name(name):
+    """Return a Windows/SMB-safe asset filename."""
+
+    text = _INVALID_ASSET_CHARS.sub('_', str(name or '')).strip(' .')
+    if not text:
+        text = 'asset'
+    if text.split('.', 1)[0].casefold() in _RESERVED_ASSET_NAMES:
+        text = '_' + text
+    return text
+
+
+def normalize_asset_names(assets, used=None):
+    """Sanitize asset names and make them unique within one download folder."""
+
+    used = set() if used is None else used
+    for asset in assets:
+        name = sanitize_asset_name(asset.get('name'))
+        stem, extension = os.path.splitext(name)
+        if not extension and asset.get('url'):
+            url_extension = os.path.splitext(urlsplit(asset['url']).path)[1]
+            if url_extension:
+                extension = url_extension
+                name += extension
+        candidate = name
+        index = 2
+        while candidate.casefold() in used:
+            candidate = '%s (%d)%s' % (stem, index, extension)
+            index += 1
+        used.add(candidate.casefold())
+        asset['name'] = candidate
+    return assets
 
 
 class Traversal:
@@ -174,8 +219,12 @@ class CML:
                 assert _has_no_child(e0)
 
                 e1 = bs4.Tag(name='img')
-                e1['src'] = e1['alt'] = _assetName(e0['assetId'])
-                e1['src'] = quote(e1['src'])
+                name = _assetName(e0['assetId'])
+                e1['src'] = quote(name)
+                e1['alt'] = e0.get('alt') or name
+                for attribute in ('width', 'height', 'title', 'class'):
+                    if e0.get(attribute):
+                        e1[attribute] = e0[attribute]
 
             elif e0.name == 'heading':
                 e1 = bs4.Tag(name='h%d' % int(e0['level']))

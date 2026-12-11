@@ -184,6 +184,7 @@ class Course(MyDict):
         self['modules'] = []
         self['references'] = []
         self['workspaces'] = []
+        self['skippedItems'] = []
 
 
 class CourseReference(MyDict):
