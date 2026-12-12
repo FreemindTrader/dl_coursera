@@ -1,147 +1,164 @@
-[![](https://img.shields.io/pypi/v/dl_coursera)](https://pypi.org/project/dl-coursera/)[![](https://github.com/FLZ101/dl_coursera/actions/workflows/test-single.yml/badge.svg)](https://github.com/FLZ101/dl_coursera/actions/workflows/test-single.yml)[![](https://img.shields.io/github/license/FLZ101/dl_coursera)](https://github.com/FLZ101/dl_coursera/blob/master/LICENSE.txt)[![](https://img.shields.io/badge/code%20style-black-000000.svg)](https://github.com/psf/black)
+[![Python](https://img.shields.io/badge/python-3.10%2B-blue)](pyproject.toml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE.txt)
+[![Tests](https://img.shields.io/badge/tests-102%20passing-brightgreen)](test)
+[![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey)](pyproject.toml)
+[![Jellyfin](https://img.shields.io/badge/Jellyfin-NFO%20metadata-00A4DC)](COURSERA_JELLYFIN_NFO_REPORT.md)
+
+# dl_coursera
+
+A Coursera downloader that keeps the course **as an offline archive** and can turn that
+archive into a **Jellyfin / Plex / SKYBOX library** with real Coursera metadata, or audit it
+to prove nothing is missing.
+
+This repository is an extended fork of [FLZ101/dl_coursera](https://github.com/FLZ101/dl_coursera).
+Upstream already downloads lectures, subtitles, readings and quizzes. This fork adds three
+subsystems on top of it, all of which work offline against files you already have:
+
+1. **Media library export** — one course becomes one show, modules become seasons, lessons
+   become episodes, with stream-copied media and embedded subtitles for Plex/Jellyfin, or
+   external subtitles for SKYBOX.
+2. **Jellyfin NFO metadata** — `tvshow.nfo`, `season.nfo`, episode `.nfo`, posters, fanart
+   and thumbnails generated only from cached Coursera data. Professional Certificates become
+   one show whose seasons are the individual courses.
+3. **Download completeness audit** — every outline item is classified as `COMPLETE`,
+   `PARTIAL`, `MISSING`, `UNSUPPORTED` or `ACCESS-RESTRICTED`, so a silently lost image or
+   reading page cannot pass as a finished download.
+
+> **Install note:** `pip install dl_coursera` installs the upstream package, which does not
+> contain these additions. Install this repository (see below) to get them.
+
+## Contents
+
+- [Features](#features)
+- [Requirements](#requirements)
+- [Install](#install)
+- [Quick start](#quick-start)
+- [Archive layout](#archive-layout)
+- [Media library export](#media-library-export)
+- [Jellyfin metadata: NFO and artwork](#jellyfin-metadata-nfo-and-artwork)
+- [Professional Certificate mode](#professional-certificate-mode)
+- [Reading narration and subtitles](#reading-narration-and-subtitles)
+- [Download completeness](#download-completeness)
+- [CLI reference](#cli-reference)
+- [Case study: a 10-course certificate](#case-study-a-10-course-certificate)
+- [Documentation](#documentation)
+- [Verification status and limits](#verification-status-and-limits)
+- [Troubleshooting](#troubleshooting)
+- [Development](#development)
+- [Credits and license](#credits-and-license)
 
 ## Features
 
-- [x] Download lectures (videos, subtitles, slides)
-- [x] Download reading materials
-- [x] Download reading narration audio (optional)
-- [x] Generate external SRT/ASS subtitles for narration (optional)
-- [x] Generate lightweight SKYBOX-compatible MP4 containers (optional)
-- [x] Download quizzes
-- [ ] Download jupyter notebooks
-- [x] Verify that every downloaded item is complete offline
-- [x] Generate a playlist for each course
-- [x] Select subtitle language(s)
+| Feature | Status | Notes |
+|---|---|---|
+| Download lectures (video, subtitles, slides) | Yes | Streams are written as `.part` files and renamed only on success |
+| Download reading supplements | Yes | HTML is rewritten so images, CSS and JS resolve offline |
+| Download reading narration audio | Optional | `--download-reading-audio` |
+| Generate external SRT/ASS for narration | Optional | `--generate-audio-subtitles`, requires WhisperX |
+| Generate lightweight SKYBOX MP4 | Optional | `--generate-audio-mp4`, requires FFmpeg |
+| Download quizzes | Optional | `--quiz` |
+| Select subtitle languages | Yes | `--subtitles en,zh-CN` |
+| Verify a download item by item | Yes | `--verify-download` or offline `--verify-only` |
+| Export to SKYBOX / Plex / Jellyfin | Yes | Read-only export; the archive is never modified |
+| Jellyfin NFO + artwork | Yes | Automatic for the `jellyfin` profile |
+| Certificate = show, course = season | Yes | `--jellyfin-organization certificate` |
+| Incremental re-export | Yes | Unchanged files are reused; differing files are conflicts, not overwrites |
+
+## Requirements
+
+- Python **3.10 or newer** (3.10–3.14 supported).
+- **FFmpeg / FFprobe** for MP4 generation, MKV muxing fallback, thumbnails and duration
+  checks.
+- **MKVToolNix** (`mkvmerge`) optional; preferred over FFmpeg for embedding subtitles.
+- **WhisperX** optional; only for generating narration subtitles. Use Python 3.10–3.13 for it.
 
 ## Install
 
-Python **⩾3.10** is required.
+```bash
+git clone https://github.com/FreemindTrader/dl_coursera.git
+cd dl_coursera
+python -m venv .venv
 
-Install the `dl_coursera` package in a virtual environment.
+# Windows
+.venv\Scripts\activate
+# Linux / macOS
+source .venv/bin/activate
 
-```
-$ pip install -U dl_coursera
-$ dl_coursera --version
-```
-
-Alternatively, you can download `dl_coursera` as a single executable from [https://github.com/FLZ101/dl_coursera/releases/](https://github.com/FLZ101/dl_coursera/releases/). **Note**:
-
-* This may not work if your OS is outdated
-* On Windows, SmartScreen may prevent execution of the executable
-
-## How-to
-
-1. Get the cookies file
-
-   Sign into [Coursera](https://www.coursera.org/), then use a browser extension to export cookies as a cookies file which will expire in about two weeks.
-
-   For Chrome/Edge/Firefox, you can use the **Cookie-Editor** extension.
-
-   ![](doc/cookies.png)
-
-2. Enroll
-
-   Navigate to homepage of the **specialization**/**course** you'd like to download, you can see its **slug** at the address bar. **Enroll** in.
-
-   ![](doc/enroll.png)
-
-3. Download
-
-   To download a specialization:
-
-   ```
-   dl_coursera --cookies path_of_the_cookies_file --outdir output_directory --spec slug
-   ```
-
-   To download a course:
-
-   ```
-   dl_coursera --cookies path_of_the_cookies_file --outdir output_directory slug
-   ```
-
-   For each course, a `playlist.m3u` file is generated in the course directory. It lists the downloaded videos and can be opened with VLC, mpv, or other video players.
-
-   ---
-
-   Extra options:
-
-   * `--quiz`: include quizzes
-   * `--subtitles <languages>`: comma-separated subtitle language codes without spaces, e.g. `en,zh-CN`. Typical codes: `en`, `zh-CN`, `es`, `fr`, `de`, `pt-BR`, `ja`, `ko`, `ru`, `it`, `ar`, `hi`. Default: download the only available language; otherwise English if available.
-   * `--download-reading-audio`: download narration audio for reading supplements and add an offline audio player to the reading HTML.
-   * `--generate-audio-subtitles`: generate external `.srt` and `.ass` files, plus a `.subtitle-report.json` coverage report, by forced alignment. Requires WhisperX and implies `--download-reading-audio`.
-   * `--generate-audio-mp4`: package narration audio in a lightweight H.264 MP4 for SKYBOX. Requires FFmpeg and implies `--download-reading-audio`.
-   * `--alignment-device <auto|cpu|cuda>`: forced-alignment device. Default: `auto` (CUDA when available, otherwise CPU).
-   * `--alignment-language <code>`: forced-alignment language. Default: `en`.
-   * `--alignment-model <name>`: optional WhisperX alignment model override. Default: automatic for the language.
-   * `--export-media-library`, `--media-export-only`, `--media-profile`, `--media-output`, `--media-dry-run`, `--media-copy-mode`, `--media-embed-subtitles`, `--media-season-mode`, `--media-replace`: organize downloads into a SKYBOX, Plex, or Jellyfin library. See [Media Library Export](#media-library-export).
-   * `--generate-jellyfin-nfo`, `--jellyfin-organization <course|certificate>`, `--jellyfin-metadata-only`, `--jellyfin-artwork <auto|off>`, `--fetch-certificate`: write Jellyfin `tvshow.nfo`/`season.nfo`/episode NFO files and artwork; certificate mode makes one show per Professional Certificate with courses as seasons. See [Jellyfin metadata](#jellyfin-metadata-nfo-and-artwork).
-   * `--verify-download`: after downloading, audit every outline item and write `completeness-report.json`; exits non-zero when content is missing.
-   * `--verify-only`: audit an existing download without crawling or downloading; works offline and does not need `--cookies`.
-   * `--completeness-report <path>`: report location; default `<outdir>/<slug>/completeness-report.json`.
-
-   ![](doc/run.png)
-
-## Reading narration and SKYBOX
-
-All new options are off by default, so existing course downloads are unchanged.
-
-```
-# Download reading narration only
-dl_coursera --cookies cookies.txt --outdir output --download-reading-audio slug
-
-# Download narration and generate external subtitles (WhisperX required)
-dl_coursera --cookies cookies.txt --outdir output --generate-audio-subtitles slug
-
-# Download narration and create a SKYBOX playback MP4 (FFmpeg required)
-dl_coursera --cookies cookies.txt --outdir output --generate-audio-mp4 slug
+pip install -e .
+dl_coursera --version
 ```
 
-`--generate-audio-subtitles` and `--generate-audio-mp4` imply `--download-reading-audio`.
-Subtitles preserve every word of the reading transcript: alignment confidence never deletes
-text, and every cue time comes from a real word timing rather than an invented one. When a
-whole sentence cannot be aligned reliably, its words are listed as unresolved in
-`<basename>.subtitle-report.json` instead of being given guessed timings. Cues are split at
-clause punctuation into at most two lines of about 40 characters, keep a safe bottom margin,
-and last at most about 7 seconds. Each run writes `<basename>.subtitle-report.json` beside
-the SRT/ASS with sentence coverage, cue count, the longest cue and any unresolved sentences.
-Subtitles stay external — they are never burned into the MP4.
+Without installing, every command in this README also works as:
 
-For each narrated reading, related files share one sanitized basename and stay beside the
-HTML, for example:
-
-```
-01@Course Overview.html
-01@Course Overview.mp3
-01@Course Overview.mp4
-01@Course Overview.ass
-01@Course Overview.srt
-01@Course Overview.subtitle-report.json
+```bash
+python dl_coursera_run.py --help
 ```
 
-The MP4 is a 640x360 H.264 stream at 25 fps with the low-bitrate video track and the
-narration audio copied into the container, so its duration matches the narration audio
-exactly; AAC is used only when the source audio cannot be stream-copied. The MP3, MP4,
-ASS and SRT files share the same sanitized basename, so a player can pair them without any
-extra configuration.
+## Quick start
 
-The HTML uses a relative path to the local audio file and remains readable when narration
-is unavailable. FFmpeg must be installed for MP4 generation. WhisperX is needed only for
-subtitle generation; install it with `pip install whisperx` (or `pip install "whisperx[fast]"`
-for accelerated alignment) in a Python 3.10–3.13 environment. CPU fallback is automatic
-when CUDA is unavailable. WhisperX may also need `python -m nltk.downloader punkt_tab`.
+### 1. Export your cookies
 
-SKYBOX playback itself has not been verified on a headset. The MP4 is a conventional
-H.264 container with external ASS/SRT subtitles and should be tested in SKYBOX before
-relying on it for a course.
+Sign in to [Coursera](https://www.coursera.org/), then use the **Cookie-Editor** browser
+extension to export cookies as a file. The file expires in about two weeks.
 
-## Media Library Export
+![Cookie export](doc/cookies.png)
 
-A downloaded course is the archive; the media library is a separate, playback-oriented
-copy. The exporter only reads the archive and never renames, moves, or deletes original
-files. It can run against existing downloads without Coursera cookies or network access.
+The cookies are only read locally; no password is stored or sent anywhere.
+
+### 2. Enroll and find the slug
+
+Open the course or specialization page and copy the slug from the address bar. Enroll first,
+otherwise paid material returns `ACCESS-RESTRICTED`.
+
+![Enroll](doc/enroll.png)
+
+### 3. Download
+
+```bash
+# One course
+dl_coursera --cookies cookies.txt --outdir ../Coursera-Archive my-course-slug
+
+# One specialization (every child course)
+dl_coursera --cookies cookies.txt --outdir ../Coursera-Archive --spec my-specialization-slug
+
+# With quizzes, narration audio and a completeness audit
+dl_coursera --cookies cookies.txt --outdir ../Coursera-Archive \
+    --quiz --download-reading-audio --verify-download my-course-slug
+```
+
+A `playlist.m3u` is written per course and works in VLC, mpv and similar players.
+
+## Archive layout
+
+The archive mirrors Coursera's hierarchy and keeps numeric prefixes so ordering survives
+alphabetical sorting, file managers and any later export:
 
 ```
-# Preview a SKYBOX export of one course, then execute it
+Coursera-Archive/
+  ibm-rag-and-agentic-ai/                     # specialization / certificate
+    01@develop-generative-ai-applications-get-started/
+      01@foundations-of-generative-ai-and-prompt-/
+        01@welcome-to-the-course/
+          01@course-introduction/
+            01@.mp4
+            01@.srt
+        playlist.m3u
+        completeness-report.json
+    02@build-rag-applications-get-started/
+    resource/                                 # shared CSS/JS/font assets
+    .cache/                                   # crawl data and certificate metadata
+```
+
+`NN@` prefixes record the real Coursera order. The archive is the authoritative copy: media
+export and NFO generation only read it, never rename, move or delete anything inside it.
+
+## Media library export
+
+The exporter is a separate, read-only subsystem. It can run against existing downloads
+without cookies or network access, and it never touches the source archive.
+
+```bash
+# Preview, then execute, a SKYBOX export of one course
 python dl_coursera_run.py --media-export-only \
     --media-source ../Coursera-Archive/my-course \
     --media-profile skybox --media-output ../Coursera-Media --media-dry-run
@@ -152,183 +169,362 @@ python dl_coursera_run.py --media-export-only \
 
 # Export every downloaded course under an archive root
 python dl_coursera_run.py --media-export-only --outdir ../Coursera-Archive \
-    --media-profile plex --media-output ../Coursera-Media
+    --media-profile jellyfin --media-output ../Coursera-Media
 
-# Export automatically after a normal download
+# Export automatically after a download
 python dl_coursera_run.py --cookies cookies.txt --outdir ../Coursera-Archive \
     --generate-audio-subtitles --generate-audio-mp4 \
-    --export-media-library --media-profile skybox my-course
+    --export-media-library --media-profile jellyfin my-course
 ```
 
 Profiles:
 
-* `skybox` (default): copies the existing MP4/MKV unchanged and writes external ASS/SRT
-  files beside it, so nothing is burned in. Audio-only lessons reuse the lightweight MP4
-  produced by `--generate-audio-mp4`; the exporter does not run a second conversion
-  pipeline.
-* `plex`, `jellyfin`: mux media and subtitles into MKV by default. Streams are copied, not
-  re-encoded; MKVToolNix (`mkvmerge`) is preferred and FFmpeg is the fallback. When a
-  lesson has no subtitles, its original container is kept rather than converting it for
-  no reason. `--media-embed-subtitles` forces embedding for other profiles; pass it with
-  `plex`/`jellyfin` only to make the intent explicit.
+| Profile | Container | Subtitles | Best for |
+|---|---|---|---|
+| `skybox` (default) | Original MP4/MKV kept unchanged | External ASS/SRT beside the video; never burned in | VR players that load external subtitle files |
+| `plex`, `jellyfin` | MKV, streams copied (no re-encode) | Embedded subtitle tracks via `mkvmerge` or FFmpeg | Plex/Jellyfin libraries |
 
-The library layout is:
+`--media-embed-subtitles` forces embedding for other profiles. `--media-copy-mode hardlink`
+hardlinks media where the filesystem supports it and copies otherwise.
+
+The library layout:
 
 ```
 Coursera-Media/
   Develop Generative AI Applications Get Started/
     Season 01/
-      S01E01 - Course Overview.mp4
-      S01E01 - Course Overview.ass
-      S01E01 - Course Overview.srt
-      S01E02 - About this Optional Lesson.mp4
+      S01E01 - Course Overview.mkv
+      S01E01 - Course Overview.nfo
+      S01E01 - Course Overview-thumb.jpg
+      S01E02 - About this Optional Lesson.mkv
     Assets/
       S01E01 - Course Overview/
         01@course-overview.html
         01@course-overview.mp3
-      _resources/resource/...
-  media-library.json
+    tvshow.nfo
+    poster.png
+    fanart.jpg
+    media-library.json
 ```
 
-One Coursera course is one show, one module is one season, and each playable item is one
-episode (`S01E01 - Title`). Titles and ordering come from `.cache/crawl.json` when it
-exists; otherwise the numeric `NN@` prefixes and directory order are used. Use
-`--media-season-mode course` for courses where all lessons belong to one season.
-Supplementary files (HTML, PDF, ZIP, source code) are copied under `Assets/` and stay
-associated with their lesson. HTML is copied with its local audio and shared `resource/`
-dependencies, and relative links are rewritten only in the copy so offline playback keeps
-working; the original HTML is untouched.
+* One course is one show, one module is one season, one playable item is one episode.
+* Titles and ordering come from `.cache/crawl.json`; without it, numeric `NN@` prefixes and
+  directory order are used.
+* Supplementary files (HTML, PDF, ZIP, source code) are copied under `Assets/` and stay
+  associated with their lesson. HTML keeps its local audio and shared `resource/`
+  dependencies; relative links are rewritten only in the copy.
+* `--media-season-mode course` puts all lessons of a course into a single season.
 
-### Jellyfin metadata (NFO and artwork)
+### Incremental, safe re-runs
+
+`media-library.json` records course, module, lesson, season, episode, source path, exported
+paths, duration, codecs, subtitle languages, profile, status, source fingerprint and
+validation result. Passwords and signed Coursera URLs are never written.
+
+An unchanged source is reused, filenames are derived from the plan (not from the existing
+directory listing, so they stay stable), and a destination that exists but does not match the
+manifest is reported as a **conflict** and left untouched. `--media-replace` is the explicit
+opt-in that overwrites. `--media-dry-run` prints the plan and estimated size without writing.
+
+## Jellyfin metadata: NFO and artwork
 
 The `jellyfin` profile writes Jellyfin metadata automatically. A metadata-only run writes
-only NFO files, artwork and episode thumbnails; it never copies or remuxes media and does
-not need Coursera access:
+NFO files, artwork and thumbnails but copies or remuxes no media, and needs no Coursera
+access:
 
-```
+```bash
 python dl_coursera_run.py --media-export-only \
     --media-source ../Coursera-Archive/my-course \
     --media-profile jellyfin --jellyfin-metadata-only \
     --media-output ../Coursera-Media
 ```
 
-Course mode (default) writes `tvshow.nfo`, `Season NN/season.nfo` and
-`Season NN/SxxEnn - Title.nfo` from the cached Coursera crawl. Titles, plot, studio, tags,
-module descriptions and IDs are real Coursera metadata; nothing is generated by a model.
+Generated files:
 
-A Professional Certificate becomes one show whose seasons are its courses. Fetch the
-public certificate metadata once (this cache contains no cookies or signed URLs), then
-export offline:
+| File | Contents |
+|---|---|
+| `tvshow.nfo` | Real course title, description, tagline, partner as studio, `Education` genre, `Coursera`/`Professional Certificate` tags, start date, Coursera course/specialization ID, website |
+| `Season NN/season.nfo` | Course title, integer `seasonnumber`, description, Coursera course ID |
+| `Season NN/SxxEnn - Title.nfo` | Lesson title, integer `season`/`episode`, real module/course plot, integer runtime in seconds, item ID, lesson URL |
+| `poster.png` / `fanart.jpg` | 1200×1200 `promoPhoto` (or 600×600 certificate logo), landscape when Coursera publishes one |
+| `Season NN/poster.jpg` | Course-level poster reused as the season poster |
+| `SxxEnn - Title-thumb.jpg` | 1280×720 frame extracted with FFmpeg, or reused from the archive in metadata-only mode |
 
-```
+Rules that matter:
+
+* Metadata comes **only** from cached Coursera crawl/certificate JSON — never from a language
+  model. Missing fields are omitted, not invented.
+* NFO is written with `xml.etree.ElementTree`, so text is escaped, and `season`, `episode`,
+  `runtime`, `seasonnumber` and `year` are coerced with `int()`.
+* `uniqueid type="coursera"` carries the real Coursera ID.
+* Artwork is copied byte-for-byte. A destination with different bytes is a conflict.
+* The 200×50 `brandingImage` is rejected as a poster; the 1200×1200 `promoPhoto` is used.
+  A large square image is also accepted as a backdrop when Coursera provides no landscape
+  image. WebP dimensions are parsed without Pillow.
+* `--jellyfin-artwork off` uses only artwork that is already cached, for fully offline runs.
+* Episode plots are usually empty: Coursera's course-material API exposes no per-item
+  description. Course and module plots are populated.
+
+Point Jellyfin at the **library root** (`../Coursera-Media`, the folder that contains show
+folders), add it as a **Shows** library, and enable local NFO metadata if you do not want
+online providers to override it.
+
+## Professional Certificate mode
+
+A Professional Certificate is one show; each course in it is a season.
+
+```bash
+# Fetch public certificate metadata once (no cookies or signed URLs are cached)
 python dl_coursera_run.py --cookies cookies.txt --outdir ../Coursera-Archive \
     --fetch-certificate ibm-rag-and-agentic-ai
 
+# Download every course of the certificate
+python dl_coursera_run.py "ibm-rag-and-agentic-ai" --spec \
+    --cookies cookies.txt --outdir ../Coursera-Archive \
+    --download-reading-audio --verify-download
+
+# Export one Jellyfin show, one season per course
 python dl_coursera_run.py --media-export-only \
     --media-source ../Coursera-Archive/ibm-rag-and-agentic-ai \
     --jellyfin-organization certificate \
-    --media-profile jellyfin --jellyfin-metadata-only \
-    --media-output ../Coursera-Media
+    --media-profile jellyfin \
+    --media-output ../Coursera-Jellyfin
 ```
 
-Season numbers follow the certificate's `courseIds` order even when a course was not
-downloaded. Artwork uses the course's 1200x1200 `promoPhoto` (the 200x50 `brandingImage`
-is too small for a poster) and the 600x600 certificate logo; square artwork is also used
-as a backdrop when Coursera provides no landscape image. `--jellyfin-artwork off` uses
-only already-cached images. Episode thumbnails are extracted with FFmpeg, or reused from
-the archive when the exported media does not exist yet. Repeated metadata-only runs leave
-identical files unchanged.
+Season numbers follow the certificate's `courseIds` order. If a course is missing, its season
+number stays reserved and later courses keep their place instead of silently shifting up.
+`--jellyfin-organization course` (the default) keeps the ordinary course/module layout.
 
-Episode plots are usually empty because Coursera's course-material API does not expose
-per-item descriptions; course and module plots are populated. See
-`COURSERA_JELLYFIN_NFO_REPORT.md` for the field mapping and verification evidence.
+## Reading narration and subtitles
 
-`media-library.json` records the course, module, lesson, season, episode, source path,
-exported paths, duration, stream codecs, subtitle languages, profile, status, source
-fingerprint, and validation result. Passwords and signed Coursera URLs are never written.
+All narration options are off by default, so existing downloads are unchanged.
 
-Repeated exports are incremental: an unchanged source is reused, names stay stable, and
-a destination that exists but does not match the manifest is reported as a conflict and
-left untouched. `--media-replace` is the explicit opt-in that overwrites such files.
-`--media-copy-mode hardlink` hardlinks media when the filesystem supports it and falls back
-to copying. `--media-dry-run` prints the plan, conflicts, and estimated size without
-writing anything.
+```bash
+# Narration audio only
+dl_coursera --cookies cookies.txt --outdir output --download-reading-audio slug
 
-FFmpeg/FFprobe are required for validation and for the Plex/Jellyfin fallback muxer.
-MKVToolNix is optional but preferred for muxing. WhisperX is not needed by the exporter;
-generate subtitles beforehand if the lessons do not already have them. Without a muxer,
-`plex`/`jellyfin` exports fail with a clear message instead of silently leaving subtitles
-external.
+# Narration plus external subtitles (WhisperX required)
+dl_coursera --cookies cookies.txt --outdir output --generate-audio-subtitles slug
 
-The media organizer was inspired by the documented behaviour of
-[Joonas12334/coursera-dl-plex-importer](https://github.com/Joonas12334/coursera-dl-plex-importer)
-and upstream Issue #28. That repository has no license file, so its code was not reused;
-this implementation is independent. Plex, Jellyfin, Emby, and SKYBOX application playback
-and library scans have not been tested here.
+# Narration plus a SKYBOX playback MP4 (FFmpeg required)
+dl_coursera --cookies cookies.txt --outdir output --generate-audio-mp4 slug
+```
 
-Known limitations: generated narration subtitles have no language code and are embedded
-as `und`; cross-page HTML links are not exported; and assets with a pre-existing name are
-kept rather than overwritten unless `--media-replace` is used.
+`--generate-audio-subtitles` and `--generate-audio-mp4` imply `--download-reading-audio`.
+Subtitles preserve every word: alignment confidence never deletes text, and every cue time
+comes from a real word timing. When a sentence cannot be aligned reliably, its words are
+listed as unresolved in `<basename>.subtitle-report.json` instead of being given guessed
+timings. Cues split at clause punctuation into at most two lines of about 40 characters, keep
+a safe bottom margin, and last at most about 7 seconds. Subtitles stay external — they are
+never burned into the MP4.
+
+Related files share one sanitized basename beside the HTML:
+
+```
+01@Course Overview.html
+01@Course Overview.mp3
+01@Course Overview.mp4
+01@Course Overview.ass
+01@Course Overview.srt
+01@Course Overview.subtitle-report.json
+```
+
+The MP4 is a 640×360 H.264 stream at 25 fps with the narration audio copied into the
+container, so its duration matches the audio exactly; AAC is used only when the source cannot
+be stream-copied. Install WhisperX with `pip install whisperx` (or `pip install "whisperx[fast]"`)
+in a Python 3.10–3.13 environment; CPU fallback is automatic. WhisperX may also need
+`python -m nltk.downloader punkt_tab`.
 
 ## Download completeness
 
-A reading page is useless offline when its HTML exists but an image, table, narration
-audio or shared `resource/` file is missing. Asset filenames are sanitized and made unique
-per download folder, so the names printed in the HTML always match the files on disk.
-Every download is written to `<file>.part` and renamed only after the transfer succeeds;
-a task that still fails after all retries is reported and makes the command exit non-zero
-instead of printing `Done :-)`.
+A reading page is useless offline when its HTML exists but an image, table, narration audio or
+shared `resource/` file is missing. Asset filenames are sanitized and uniquified per download
+folder, so the names printed in the HTML always match the files on disk. Every file is written
+to `<file>.part` and renamed only after a successful transfer; a task that still fails makes
+the command exit non-zero instead of printing `Done :-)`.
 
-```
+```bash
 # Download and audit in one run
 dl_coursera --cookies cookies.txt --outdir output --download-reading-audio \
     --verify-download slug
 
 # Audit an existing download without cookies or network access
 dl_coursera --verify-only --outdir output slug
+
+# Audit a specialization / certificate archive offline
+dl_coursera --verify-only --spec --outdir ../Coursera-Archive ibm-rag-and-agentic-ai
 ```
 
 `--verify-only` needs no cookies. With `--cookies` the audit reads the live outline, which
-also lists item types that are never downloaded; without cookies it uses
-`.cache/crawl.json`, which records the items the crawler skipped.
+also lists item types that are never downloaded; without cookies it uses `.cache/crawl.json`,
+which records the items the crawler skipped. A `--spec` archive keeps one crawl cache at the
+certificate root, and the audit maps it to the numbered child course directories.
 
-The report has one entry per outline item with module, lesson, position, type, title,
+The report has one entry per outline item: module, lesson, position, type, title,
 `online_available`, `download_status`, `verification_result`, expected and actual files,
-missing assets, failure reason, and content counts (text characters, images, tables,
-lists, code blocks, local references). Status values:
+missing assets, failure reason, and content counts (text characters, images, tables, lists,
+code, local references).
 
-* `COMPLETE`: the item's output exists and every local reference resolves.
-* `PARTIAL`: the item exists but an asset or reference is missing.
-* `MISSING`: a supported item was not downloaded at all.
-* `UNSUPPORTED`: the item type is not downloadable (for example `ungradedLti` or
-  `coach`); the reason says so.
-* `ACCESS-RESTRICTED`: the item is locked for this account or only hosted externally.
-* `NOT-APPLICABLE`: reserved for items that do not produce local output.
+| Status | Meaning |
+|---|---|
+| `COMPLETE` | The item's output exists and every local reference resolves |
+| `PARTIAL` | The item exists but an asset or reference is missing |
+| `MISSING` | A supported item was not downloaded at all |
+| `UNSUPPORTED` | The item type is not downloadable (for example `ungradedLti`, `coach`, or a quiz without `--quiz`) |
+| `ACCESS-RESTRICTED` | The item is locked for this account or only hosted externally |
+| `NOT-APPLICABLE` | Reserved for items that produce no local output |
 
-Unsupported, locked and skipped items keep their title, type and reason in the report, so
-they can still be found on Coursera; nothing is silently dropped. Quizzes are listed as
-`UNSUPPORTED` with `use --quiz` unless `--quiz` was passed.
+Unsupported, locked and skipped items keep their title, type and reason in the report, so they
+can still be found on Coursera; nothing is silently dropped.
 
-## Note
+## CLI reference
 
-* If math symbols do not render or images do not show in downloaded HTML files, the browser may be opening them from a Flatpak sandbox path such as `file:///run/user/1000/doc/...`, which prevents loading the local `resource/` files. Open the files with a non-Flatpak browser, drag the directory containing `resource/` into the browser window, or make the output directory accessible to the Flatpak sandbox.
+```
+usage: dl_coursera_run.py [-h] [--cookies FILE] [--outdir DIR] [--spec] [--quiz]
+                          [--subtitles LANGS] [--download-reading-audio]
+                          [--generate-audio-subtitles] [--generate-audio-mp4]
+                          [--alignment-device {auto,cpu,cuda}]
+                          [--alignment-language CODE] [--alignment-model NAME]
+                          [--export-media-library] [--media-export-only]
+                          [--media-source PATH] [--media-profile {jellyfin,plex,skybox}]
+                          [--media-output PATH] [--media-dry-run]
+                          [--media-copy-mode {copy,hardlink}] [--media-embed-subtitles]
+                          [--media-season-mode {module,course}] [--media-replace]
+                          [--generate-jellyfin-nfo]
+                          [--jellyfin-organization {course,certificate}]
+                          [--jellyfin-metadata-only] [--jellyfin-artwork {auto,off}]
+                          [--fetch-certificate] [--verify-download] [--verify-only]
+                          [--completeness-report PATH] [--version] [slug]
+```
+
+| Option | Purpose |
+|---|---|
+| `--cookies FILE` | Cookies exported from a signed-in browser |
+| `--outdir DIR` | Output directory; default is the current directory |
+| `--spec` | Treat the positional slug as a specialization/certificate |
+| `--quiz` | Include quizzes |
+| `--subtitles en,zh-CN` | Comma-separated subtitle languages, no spaces |
+| `--download-reading-audio` | Download narration audio for readings |
+| `--generate-audio-subtitles` | Generate SRT/ASS by forced alignment (WhisperX) |
+| `--generate-audio-mp4` | Package narration into a lightweight MP4 (FFmpeg) |
+| `--alignment-device`, `--alignment-language`, `--alignment-model` | Forced-alignment tuning |
+| `--verify-download` | Audit after downloading; non-zero exit on gaps |
+| `--verify-only` | Audit an existing download offline |
+| `--completeness-report PATH` | Report file, or a directory with `--spec` |
+| `--media-export-only` | Export existing downloads without authentication |
+| `--export-media-library` | Export after a normal download |
+| `--media-source PATH` | Archive directory to export |
+| `--media-profile` | `skybox` (default), `plex`, `jellyfin` |
+| `--media-output PATH` | Media library root; default `<outdir>/Coursera-Media` |
+| `--media-dry-run` | Print the plan without writing |
+| `--media-copy-mode` | `copy` (default) or `hardlink` |
+| `--media-embed-subtitles` | Force subtitle embedding into MKV |
+| `--media-season-mode` | One season per module (default) or per course |
+| `--media-replace` | Overwrite conflicting destinations |
+| `--generate-jellyfin-nfo` | Explicitly request NFO generation |
+| `--jellyfin-organization` | `course` (default) or `certificate` |
+| `--jellyfin-metadata-only` | Write only NFO, artwork and thumbnails |
+| `--jellyfin-artwork` | `auto` (default) or `off` for cached-only artwork |
+| `--fetch-certificate` | Cache Professional Certificate metadata and exit |
+
+![CLI run](doc/run.png)
+
+## Case study: a 10-course certificate
+
+`COURSERA_IBM_CERTIFICATE_REPORT.md` documents a real end-to-end run of the IBM RAG and
+Agentic AI Professional Certificate:
+
+| Stage | Result |
+|---|---|
+| Download | 358 tasks, exit 0, `1 h 9 m 34 s`, 3.84 GiB |
+| Archive | 110 MP4, 110 SRT, 110 HTML, 86 MP3, 52 PNG across 10 courses |
+| Audit | 418 items: 220 `COMPLETE`, 0 `PARTIAL`, 0 `MISSING`, 42 `UNSUPPORTED`, 156 `ACCESS-RESTRICTED` |
+| Export | 110 episodes, 10 seasons, 121 NFO, 110 thumbnails, 0 conflicts |
+| Verification | `ok=True`, 0 errors, 1 informational warning; 110/110 MKVs H.264 + AAC + SubRip |
+
+The single warning is a subtitle cue that ends 0.761 s past the video/audio end in one
+episode; packet counts and media timestamps are identical to the source, so no content is
+missing. The run is the largest evidence set behind this fork, not a synthetic benchmark.
+
+## Documentation
+
+| Document | Contents |
+|---|---|
+| [DEVELOPMENT.md](DEVELOPMENT.md) | Architecture, module map, extension points |
+| [COURSERA_JELLYFIN_NFO_REPORT.md](COURSERA_JELLYFIN_NFO_REPORT.md) | NFO field mapping, artwork rules, real sample |
+| [COURSERA_IBM_CERTIFICATE_REPORT.md](COURSERA_IBM_CERTIFICATE_REPORT.md) | Certificate download, audit and Jellyfin verification |
+| [COURSERA_MEDIA_LIBRARY_INTEGRATION.md](COURSERA_MEDIA_LIBRARY_INTEGRATION.md) | Design and validation of the media exporter |
+| [COURSERA_COMPLETENESS_REPORT.md](COURSERA_COMPLETENESS_REPORT.md) | What the completeness audit checks |
+| [COURSERA_SUBTITLE_QUALITY_REPORT.md](COURSERA_SUBTITLE_QUALITY_REPORT.md) | Subtitle alignment quality evidence |
+| [COURSERA_AUDIO_LIVE_INVESTIGATION.md](COURSERA_AUDIO_LIVE_INVESTIGATION.md) | Coursera narration API investigation |
+| [AUDIO_ONLY_INVESTIGATION.md](AUDIO_ONLY_INVESTIGATION.md) | Audio-only material handling |
+| [COURSERA_NATIVE_AUDIO_SYNC_INVESTIGATION.md](COURSERA_NATIVE_AUDIO_SYNC_INVESTIGATION.md) | Native audio timing investigation |
+| [COURSERA_SECOND_AUDIO_VALIDATION.md](COURSERA_SECOND_AUDIO_VALIDATION.md) | Second audio validation run |
+| [docs/engineering](docs/engineering) | Decisions, known issues, testing evidence, task state |
+
+## Verification status and limits
+
+Verified locally:
+
+- 102 unit tests (`python -m unittest discover -s test -t .`, `OK (skipped=2)`) and a clean
+  `compileall`.
+- Real downloads, a 110-episode certificate archive, and FFprobe checks on every exported MKV.
+- NFO structure, season/episode numbering, Coursera IDs, poster/fanart/thumbnail dimensions
+  and incremental re-runs with zero writes when nothing changed.
+
+Not verified:
+
+- **Jellyfin/Plex/Emby server scans and playback** — no server was available; validation is
+  structural (NFO parsing, FFprobe, file pairing, image dimensions).
+- **SKYBOX headset playback** — the MP4/ASS/SRT output is standard, but a headset test has not
+  been done.
+- Quizzes are only present when `--quiz` is used; otherwise they are reported as
+  `UNSUPPORTED`, and locked items remain `ACCESS-RESTRICTED` because Coursera does not serve
+  them to this account.
+- Generated narration subtitles carry no language code and are embedded as `und`.
+- Cross-page HTML links are not exported; only direct dependencies of each page are copied.
 
 ## Troubleshooting
 
-1. Check your network
+1. Check your network.
+2. Make sure you are enrolled in the course or specialization.
+3. Cookies expire in about two weeks — export a fresh file.
+4. Upgrade to the latest commit of this repository.
+5. Delete `<output-directory>/<slug>/.cache` and retry to force a fresh crawl.
+6. If math symbols or images do not render in downloaded HTML, the browser may be opening the
+   file through a Flatpak sandbox path such as `file:///run/user/1000/doc/...`. Open it with a
+   non-Flatpak browser, or drag the directory containing `resource/` into the browser window.
+7. Open an issue at [FreemindTrader/dl_coursera/issues](https://github.com/FreemindTrader/dl_coursera/issues)
+   with the command you ran and `<output-directory>/<slug>/.cache/main.log` when it exists.
 
-2. Make sure you have enrolled in the specialization/course
+## Development
 
-3. If the cookies file might have expired, try getting a new one
+```bash
+pip install -e .
+python -m unittest discover -s test -t .
+python -m compileall -q dl_coursera dl_coursera_run.py
+```
 
-4. Try upgrading to the latest version
+The test suite is standard-library `unittest`, so no extra test runner is needed. CI workflows
+for tests, Nuitka builds and publishing are in `.github/workflows/`.
 
-5. Remove the directory `<output-directory>/<slug>/.cache` and try again
+Layout:
 
-6. Visit [the issues page](https://github.com/FLZ101/dl_coursera/issues?q=is:issue). You may find a solution if others has encountered similar issues.
+```
+dl_coursera/                 crawler, downloader, completeness audit, certificate metadata
+dl_coursera/media_export/    read-only export: organizer, profiles, muxer, subtitles,
+                             jellyfin NFO, artwork, manifest, validator
+dl_coursera_run.py           CLI entry point
+test/                        unittest suite (102 tests)
+docs/engineering/            decisions, known issues, testing and task state
+```
 
-   Or you could create a new issue describing what is going wrong and the steps to reproduce it. Don't forget to attach the file `<output-directory>/<slug>/.cache/main.log` if it exists.
+## Credits and license
 
-## Star History
+Built on [FLZ101/dl_coursera](https://github.com/FLZ101/dl_coursera) (MIT). The media
+organizer was inspired by the documented behaviour of
+[Joonas12334/coursera-dl-plex-importer](https://github.com/Joonas12334/coursera-dl-plex-importer);
+that repository has no license file, so no code was reused and the implementation is
+independent.
 
-[![Star History Chart](https://api.star-history.com/chart?repos=flz101/dl_coursera&type=date&legend=top-left)](https://www.star-history.com/?repos=flz101%2Fdl_coursera&type=date&legend=top-left)
+Released under the [MIT License](LICENSE.txt).
