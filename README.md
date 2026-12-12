@@ -28,7 +28,8 @@ if you ever wished you could keep learning on a plane, on a train, or on a bad-c
 > [dl_coursera](https://github.com/FLZ101/dl_coursera) download engine (MIT) by
 > [FLZ101](https://github.com/FLZ101), with the media-library idea inspired by
 > [coursera-dl-plex-importer](https://github.com/Joonas12334/coursera-dl-plex-importer).
-> Full credits [below](#credits--standing-on-the-shoulders-of-giants).
+> And here is the twist: **every line of the platform itself — backend, frontend, tests and
+> docs — was written by AI.** See [who built this](#who-built-this--an-ai-built-project).
 
 ## Why you'll love it
 
@@ -262,6 +263,26 @@ This project ships with its own test evidence:
 - [ ] Simplified Chinese UI
 
 Contributions are welcome — open an issue or a pull request.
+
+## Who built this — an AI-built project
+
+Here is something you don't see every day: **the entire platform was built by AI agents,
+end to end.** Not a snippet, not a helper — the whole thing:
+
+- **GLM** (Z.ai) — designed and implemented the offline learning platform: the FastAPI
+  backend, the React frontend, the archive importer, the Coursera-outline parity logic,
+  the completeness-audit fixes, 66 backend + 12 frontend tests, the Playwright E2E suite
+  and the documentation.
+- **DeepSeek** — AI engineering collaboration on the development workflow.
+
+A human product owner set the goals, made the calls and directed the work; the AI agents
+wrote the code, ran the tests, captured the screenshots and wrote every page of the docs.
+182 automated tests, two real-archive parity proofs and an end-to-end suite that blocks all
+non-local network traffic were produced the same way.
+
+We share this openly as a working example of how far AI-assisted engineering has come:
+a multi-service product, built and verified by AI, for the benefit of everyone who wants
+to keep learning offline. Fork it, read the code, reuse the patterns — that is the point.
 
 ## Credits — standing on the shoulders of giants
 
