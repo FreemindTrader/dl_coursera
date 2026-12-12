@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import case, func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from ..models import Course, CourseState, Lesson, LessonProgress, Module, Resource
@@ -79,6 +79,7 @@ def list_course_summaries(
     total = session.scalar(select(func.count()).select_from(statement.subquery())) or 0
     statement = (
         statement.order_by(
+            case((Course.collection_title == '', 1), else_=0),
             Course.collection_title.asc(),
             Course.position.asc(),
             Course.title.asc(),

@@ -40,24 +40,22 @@ export function LessonView({ lesson, courseId, onSavePosition, onCompleted, onTo
       <h1 className="mt-3 text-2xl font-semibold tracking-tight text-slate-900">{lesson.title}</h1>
 
       <div className="mt-6">
-        {!lesson.available || !primary ? (
-          <UnavailableMedia kind={lesson.lesson_type === 'quiz' ? 'quiz' : lesson.lesson_type} />
+        {lesson.lesson_type === 'quiz' ? (
+          lesson.available ? <QuizPanel /> : <UnavailableMedia kind="quiz" />
+        ) : !lesson.available || !primary ? (
+          <UnavailableMedia kind={lesson.lesson_type} />
         ) : lesson.lesson_type === 'video' ? (
           <VideoLesson lesson={lesson} onSavePosition={onSavePosition} onCompleted={onCompleted} />
         ) : lesson.lesson_type === 'audio' ? (
           <AudioLesson lesson={lesson} onSavePosition={onSavePosition} onCompleted={onCompleted} />
         ) : lesson.lesson_type === 'reading' ? (
           <ReadingLesson lesson={lesson} courseId={courseId} />
-        ) : lesson.lesson_type === 'quiz' ? (
-          <QuizPanel />
         ) : (
           <div className="rounded-xl border border-slate-200 bg-white p-5 text-sm text-slate-600">
             This lesson is an attachment. Use the download links below.
           </div>
         )}
       </div>
-
-      {lesson.lesson_type === 'quiz' && lesson.available ? <QuizPanel /> : null}
 
       <AttachmentLinks lesson={lesson} />
     </div>

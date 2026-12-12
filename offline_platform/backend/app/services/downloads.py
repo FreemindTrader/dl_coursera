@@ -215,6 +215,8 @@ def run_job(job_id: int) -> None:
             _update(job_id, message=text[:300], progress=progress)
         code = process.wait()
     finally:
+        if process.stdout is not None:
+            process.stdout.close()
         with _active_lock:
             _active.pop(job_id, None)
 

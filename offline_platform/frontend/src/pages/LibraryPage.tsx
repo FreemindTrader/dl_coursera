@@ -42,7 +42,11 @@ export function LibraryPage() {
       if (group) group.courses.push(course);
       else result.push({ title, courses: [course] });
     }
-    return result;
+    return result.sort((left, right) => {
+      const standalone = (group: { courses: CourseSummary[] }) =>
+        group.courses.some((course) => course.collection_title) ? 0 : 1;
+      return standalone(left) - standalone(right) || left.title.localeCompare(right.title);
+    });
   }, [courses.data]);
 
   return (
