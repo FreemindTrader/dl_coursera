@@ -6,3 +6,12 @@ __pycache__/
 /*.egg-info/
 /.vscode/
 /venv/
+
+# Offline learning platform
+/offline_platform/backend/data/
+/offline_platform/frontend/node_modules/
+/offline_platform/frontend/dist/
+/offline_platform/frontend/.vite/
+/offline_platform/**/__pycache__/
+/offline_platform/**/.pytest_cache/
+/offline_platform/**/*.log
