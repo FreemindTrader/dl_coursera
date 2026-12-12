@@ -11,7 +11,7 @@ archive into a **Jellyfin / Plex / SKYBOX library** with real Coursera metadata,
 to prove nothing is missing.
 
 This repository is an extended fork of [FLZ101/dl_coursera](https://github.com/FLZ101/dl_coursera).
-Upstream already downloads lectures, subtitles, readings and quizzes. This fork adds three
+Upstream already downloads lectures, subtitles, readings and quizzes. This fork adds four
 subsystems on top of it, all of which work offline against files you already have:
 
 1. **Media library export** — one course becomes one show, modules become seasons, lessons
@@ -23,6 +23,10 @@ subsystems on top of it, all of which work offline against files you already hav
 3. **Download completeness audit** — every outline item is classified as `COMPLETE`,
    `PARTIAL`, `MISSING`, `UNSUPPORTED` or `ACCESS-RESTRICTED`, so a silently lost image or
    reading page cannot pass as a finished download.
+4. **Offline learning platform** — a local web UI that imports the downloaded archives and
+   gives you a course library, video/audio playback with subtitles, sanitized reading pages,
+   progress and resume, self-review quizzes and a download manager. It binds to `127.0.0.1`
+   and needs no network after import.
 
 > **Install note:** `pip install dl_coursera` installs the upstream package, which does not
 > contain these additions. Install this repository (see below) to get them.
@@ -30,6 +34,7 @@ subsystems on top of it, all of which work offline against files you already hav
 ## Contents
 
 - [Features](#features)
+- [Offline learning platform](#offline-learning-platform)
 - [Requirements](#requirements)
 - [Install](#install)
 - [Quick start](#quick-start)
@@ -63,6 +68,82 @@ subsystems on top of it, all of which work offline against files you already hav
 | Jellyfin NFO + artwork | Yes | Automatic for the `jellyfin` profile |
 | Certificate = show, course = season | Yes | `--jellyfin-organization certificate` |
 | Incremental re-export | Yes | Unchanged files are reused; differing files are conflicts, not overwrites |
+
+## Offline learning platform
+
+The downloader keeps the archive; the platform turns it into something you can actually study
+from — locally, with the network off.
+
+![Course library](docs/screenshots/library.png)
+
+### What it does
+
+| Capability | Status | Notes |
+|---|---|---|
+| Import downloaded archives | Yes | 29 courses / 104 modules / 897 lessons imported from `C:\Coursera\Archive`, 0 errors |
+| Library and search | Yes | Certificate groups first, course cards with progress, lesson-level search |
+| Course and module browsing | Yes | Per-lesson type badges and completion markers |
+| Video with subtitles | Yes | Local files, `206` range seeking, SRT converted to WebVTT |
+| Audio | Yes | Player plus synchronized transcript; narration inside readings also works |
+| Reading renderer | Yes | Sanitized HTML in a sandboxed frame, scripts and remote resources blocked |
+| Progress and resume | Yes | Position and completion in SQLite, "Continue learning" from the library |
+| Practice quizzes | Self-review | Coursera does not expose answer keys; none are invented |
+| Download manager | Yes | Wraps `dl_coursera_run.py`, streams logs, imports on success |
+| Offline verification | Yes | E2E test blocks every non-local request and asserts none occurred |
+
+### Start it
+
+From the repository root:
+
+```powershell
+cd offline_platform
+powershell -ExecutionPolicy Bypass -File .\Start-OfflineCoursera.ps1
+```
+
+The launcher checks Python and FastAPI, builds the frontend on first run, serves the API and
+the single-page app on `http://127.0.0.1:8000`, and opens the browser. A convenience copy
+lives at `C:\Coursera\Start-OfflineCoursera.ps1`. Options: `-Port 8010`, `-NoBrowser`,
+`-Rebuild`.
+
+### How it works
+
+1. On first start, the backend imports the configured library root and writes a versioned
+   manifest per course.
+2. Browsing reads SQLite, never the archive; the archive stays read-only.
+3. Media routes stream local files with byte-range support and sanitize readings before they
+   reach the browser.
+4. Progress is stored per lesson and kept across rescans through a stable lesson key.
+
+### Verification
+
+- 61 backend tests (`python -m unittest discover -s tests -t .`), including a real-archive
+  import of `C:\Coursera\Archive\ibm-rag-and-agentic-ai`.
+- 8 frontend unit tests (Vitest) and 9 passing Playwright end-to-end tests, 2 intentionally
+  skipped.
+- `npm run build` (TypeScript + Vite) exits 0.
+- Screenshots above are captured from the running UI, not mockups.
+
+### Platform documentation
+
+| Document | Contents |
+|---|---|
+| [Setup](offline_platform/docs/setup.md) | Prerequisites, launcher, development mode, configuration, reset |
+| [Architecture](offline_platform/docs/architecture.md) | Components, data model, import/playback pipeline, security |
+| [API](offline_platform/docs/api.md) | Every HTTP endpoint and its status codes |
+| [User guide](offline_platform/docs/user-guide.md) | Library, lessons, progress, downloads, settings |
+| [Implementation status](offline_platform/docs/implementation-status.md) | Requirement-by-requirement status and honest limits |
+| [Testing](offline_platform/docs/testing.md) | Commands and recorded outputs |
+| [Known issues](offline_platform/docs/known-issues.md) | Scope boundaries and gaps |
+| [Screenshots](offline_platform/docs/screenshots.md) | Full screenshot index with descriptions |
+
+### Honest limits
+
+- Quizzes are self-review only; answer keys are not available offline.
+- No Jellyfin/Plex/Emby server or headset playback test was run for the platform.
+- The audio player is unit-tested; the current archive has narration inside reading lessons
+  rather than standalone audio lessons, so the audio E2E test is skipped.
+- The server binds loopback only and has no authentication — do not expose it to a network.
+
 
 ## Requirements
 
@@ -460,6 +541,7 @@ missing. The run is the largest evidence set behind this fork, not a synthetic b
 | [AUDIO_ONLY_INVESTIGATION.md](AUDIO_ONLY_INVESTIGATION.md) | Audio-only material handling |
 | [COURSERA_NATIVE_AUDIO_SYNC_INVESTIGATION.md](COURSERA_NATIVE_AUDIO_SYNC_INVESTIGATION.md) | Native audio timing investigation |
 | [COURSERA_SECOND_AUDIO_VALIDATION.md](COURSERA_SECOND_AUDIO_VALIDATION.md) | Second audio validation run |
+| [offline_platform/docs](offline_platform/docs) | Offline learning platform: setup, architecture, API, user guide, status, testing |
 | [docs/engineering](docs/engineering) | Decisions, known issues, testing evidence, task state |
 
 ## Verification status and limits

@@ -106,3 +106,66 @@ None required for the requested tasks. Optional, not authorized here:
 
 - Push or pull request: not authorized.
 - Jellyfin server scan/playback: no server available here; structural validation only.
+
+---
+
+## Offline learning platform (2026-12-12)
+
+Branch: `feature/offline-learning-platform`, created from `master` `e3b49d8`.
+Commits: `2cfddd3` (foundation), `93dea0e` (importer and library APIs), `140123d`
+(learning interface, media, progress, downloads, E2E). Documentation, screenshots and
+verification follow-ups are committed in the final local commit of this branch. Not pushed.
+
+### Objective
+
+A local-first web application over the downloaded archives: library import, course/module/
+lesson browsing, video/audio playback with subtitles, reading renderer, progress and resume,
+self-review quizzes, download manager wrapping the existing CLI, offline verification,
+launcher and documentation. Real Coursera metadata only; no fabricated content.
+
+### Completion state
+
+`TEST VERIFIED` for the platform scope. `INTEGRATION VERIFIED` for the real archive import.
+Push is not authorized.
+
+### Evidence
+
+- `python -m unittest discover -s tests -t .` → `Ran 61 tests`, `OK`.
+  `test_real_archive.py` imports `C:\Coursera\Archive\ibm-rag-and-agentic-ai`: 10 courses in
+  order, 220 lessons (110 video / 110 reading), real collection title, artwork, subtitles on
+  every video.
+- `POST /api/library/rescan` → `courses=29 modules=104 lessons=897 resources=1535`, 0 errors.
+- `npm test` → 8 passed (Vitest + Testing Library).
+- `npm run build` → `tsc --noEmit && vite build`, exit 0.
+- `npx playwright test` → 9 passed, 2 skipped. The offline spec blocks every non-local
+  request and asserts `blocked == []`.
+- `Start-OfflineCoursera.ps1 -Port 8011 -NoBrowser` → `/api/health` returned
+  `courses: 29`, `lessons: 897`.
+- Media: range request `206` with `Content-Range: bytes 0-3/32`; SRT→WebVTT; reading CSP
+  `default-src 'none'`; asset traversal rejected; artwork outside roots `403`.
+- Screenshots captured from the running UI into `docs/screenshots/`.
+
+### Fixes made during final verification
+
+- `services/library.py` and `LibraryPage.tsx`: certificate groups sort before standalone
+  courses; the client now keys the sort on `collection_title` because child courses keep
+  `kind = course`.
+- `LessonView.tsx`: a downloaded quiz rendered the self-review panel twice; now exactly one.
+- `services/downloads.py`: the downloader's stdout pipe is closed in `finally`, removing a
+  `ResourceWarning` and the handle leak.
+- `ui.test.tsx`: the `ProgressBar` clamp test selected the outer track instead of the fill.
+- `Start-OfflineCoursera.ps1` added, plus `backend/requirements.txt`.
+
+### Platform documentation
+
+`offline_platform/docs/` (setup, architecture, API, user guide, implementation status,
+testing, known issues, screenshots) and the README section "Offline learning platform".
+
+### Known non-goals / limits
+
+- Quizzes are self-review only; answer keys are not fabricated.
+- No Jellyfin/Plex/Emby server or headset test for the platform.
+- No standalone audio-only lesson exists in the current archive, so that E2E case is skipped;
+  the audio player is unit-tested.
+- Server binds loopback only and has no authentication.
+- Push, publish and deploy remain unauthorized.
