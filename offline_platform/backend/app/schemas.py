@@ -29,6 +29,7 @@ class ProgressOut(BaseModel):
 class ResourceOut(BaseModel):
     id: int
     kind: str
+    name: str = ''
     language: str
     mime: str
     available: bool

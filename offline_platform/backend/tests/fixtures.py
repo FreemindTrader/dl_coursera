@@ -86,7 +86,17 @@ def make_course(root: Path) -> Path:
 
     reading = lesson / '02@reading-one'
     reading.mkdir(parents=True)
-    (reading / '01@reading-one.html').write_text('<html><body><p>Reading</p></body></html>', encoding='utf-8')
+    (reading / '01@reading-one.html').write_text(
+        '<html><head><link rel="stylesheet" href="notes.css">'
+        '<script>window.bad = true;</script></head><body>'
+        '<h1>Reading</h1><p>Hello reader</p>'
+        '<img src="image.png" alt="local"><img src="https://example.com/remote.png" alt="remote">'
+        '<a href="https://www.coursera.org/learn/demo">Reference</a>'
+        '<script src="https://example.com/tracker.js"></script>'
+        '</body></html>',
+        encoding='utf-8',
+    )
+    (reading / 'notes.css').write_text('body { color: #111; }', encoding='utf-8')
     (reading / '01@reading-one.mp3').write_bytes(b'ID3' + b'\x00' * 16)
     (reading / 'image.png').write_bytes(b'\x89PNG\r\n\x1a\n' + b'\x00' * 16)
 

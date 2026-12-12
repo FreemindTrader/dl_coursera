@@ -4,9 +4,10 @@ import os
 import unittest
 from pathlib import Path
 
+from tests import support  # noqa: I001  (must run before app imports to isolate the DB)
+
 from app.models import Course, Lesson
 from app.services import importer
-from tests import support
 
 ARCHIVE = Path(r'C:\Coursera\Archive\ibm-rag-and-agentic-ai')
 MEDIA = Path(r'C:\Coursera\Jellyfin')

@@ -1,7 +1,9 @@
 """FastAPI application for the local offline Coursera platform."""
 from __future__ import annotations
 
+import os
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -9,13 +11,40 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import config
-from .api import health, routes_library
-from .database import init_db
+from .api import health, routes_downloads, routes_library, routes_media, routes_progress, routes_settings
+from .database import SessionLocal, init_db
+from .models import Course
+
+
+def _auto_import() -> None:
+    if os.environ.get('OFFLINE_PLATFORM_NO_AUTO_IMPORT') == '1':
+        return
+    from .services import importer
+    from .services.settings import get_settings, path_setting
+
+    try:
+        with SessionLocal() as session:
+            if session.query(Course).count() > 0:
+                return
+            settings = get_settings(session)
+            library_root = Path(path_setting(settings, 'library_root'))
+            if not library_root.is_dir():
+                return
+            importer.import_library(
+                session,
+                library_root,
+                media_root=Path(path_setting(settings, 'media_root')),
+            )
+    except Exception:  # a broken archive must not prevent startup
+        import logging
+
+        logging.getLogger('uvicorn.error').exception('automatic library import failed')
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     init_db()
+    _auto_import()
     yield
 
 
@@ -36,6 +65,10 @@ def create_app() -> FastAPI:
 
     app.include_router(health.router)
     app.include_router(routes_library.router)
+    app.include_router(routes_media.router)
+    app.include_router(routes_progress.router)
+    app.include_router(routes_settings.router)
+    app.include_router(routes_downloads.router)
 
     assets_dir = config.FRONTEND_DIST / 'assets'
     if assets_dir.is_dir():

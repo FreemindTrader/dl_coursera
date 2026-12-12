@@ -12,6 +12,9 @@ __pycache__/
 /offline_platform/frontend/node_modules/
 /offline_platform/frontend/dist/
 /offline_platform/frontend/.vite/
+/offline_platform/frontend/test-results/
+/offline_platform/frontend/playwright-report/
+/offline_platform/frontend/blob-report/
 /offline_platform/**/__pycache__/
 /offline_platform/**/.pytest_cache/
 /offline_platform/**/*.log

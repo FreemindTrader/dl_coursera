@@ -3,12 +3,21 @@ from __future__ import annotations
 
 import os
 import tempfile
+from pathlib import Path
 
 _TMP = tempfile.mkdtemp(prefix='offline-platform-test-')
 os.environ.setdefault('OFFLINE_PLATFORM_DATA', _TMP)
 os.environ.setdefault('OFFLINE_PLATFORM_DB', 'sqlite:///%s/platform.db' % _TMP)
+os.environ.setdefault('OFFLINE_PLATFORM_NO_AUTO_IMPORT', '1')
 
+from app import config  # noqa: E402
 from app.database import Base, SessionLocal, engine, init_db  # noqa: E402
+
+if config.DATA_DIR != Path(_TMP):
+    raise RuntimeError(
+        'test isolation failed: app imported before tests.support; '
+        'import tests.support before any app module'
+    )
 
 
 def reset_database() -> None:

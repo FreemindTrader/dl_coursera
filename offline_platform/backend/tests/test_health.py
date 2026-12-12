@@ -5,11 +5,12 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+from tests import support  # noqa: I001  (must run before app imports to isolate the DB)
+
 from fastapi.testclient import TestClient
 
 from app import config
 from app.main import app, create_app
-from tests import support
 
 
 class HealthTests(unittest.TestCase):

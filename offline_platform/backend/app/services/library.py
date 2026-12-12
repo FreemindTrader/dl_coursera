@@ -1,6 +1,8 @@
 """Read models for the library API."""
 from __future__ import annotations
 
+from pathlib import Path
+
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
@@ -160,6 +162,7 @@ def lesson_out(lesson: Lesson) -> LessonOut:
             ResourceOut(
                 id=resource.id,
                 kind=resource.kind,
+                name=Path(resource.path).name,
                 language=resource.language,
                 mime=resource.mime,
                 available=resource.available,

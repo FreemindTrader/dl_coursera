@@ -462,6 +462,7 @@ def build_course_data(
     *,
     certificate_course: dict[str, Any] | None = None,
     certificate: dict[str, Any] | None = None,
+    collection: dict[str, Any] | None = None,
     media_root: Path | None = None,
     position: int = 0,
 ) -> CourseData:
@@ -479,8 +480,9 @@ def build_course_data(
     if not source_url:
         source_url = 'https://www.coursera.org/learn/%s' % slug
     kind = 'certificate' if certificate else 'course'
-    collection_title = clean_title((certificate or {}).get('title') or '')
-    collection_slug = str((certificate or {}).get('slug') or '')
+    group = certificate or collection or {}
+    collection_title = clean_title(group.get('title') or '')
+    collection_slug = str(group.get('slug') or '')
 
     show_title = collection_title if certificate else title
     artwork = find_artwork(
@@ -721,6 +723,7 @@ def discover_library(
                     child_crawl,
                     certificate_course=certificate_course,
                     certificate=certificate,
+                    collection={'title': crawl.get('name'), 'slug': crawl.get('slug')},
                     media_root=media_root,
                     position=index,
                 )

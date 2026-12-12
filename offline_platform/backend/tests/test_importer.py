@@ -4,10 +4,11 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from tests import support  # noqa: I001  (must run before app imports to isolate the DB)
+
 from app.models import Course, Lesson, LessonProgress
 from app.services import importer
 from app.services.manifest import read_manifest
-from tests import support
 from tests.fixtures import make_course
 
 
