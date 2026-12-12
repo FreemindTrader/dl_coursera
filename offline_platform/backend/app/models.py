@@ -38,6 +38,7 @@ class Course(Base):
     source_url: Mapped[str] = mapped_column(String(600), default='')
     local_dir: Mapped[str] = mapped_column(Text, unique=True)
     kind: Mapped[str] = mapped_column(String(24), default='course')
+    position: Mapped[int] = mapped_column(Integer, default=0)
     collection_slug: Mapped[str] = mapped_column(String(320), default='', index=True)
     collection_title: Mapped[str] = mapped_column(String(500), default='')
     imported_at: Mapped[dt.datetime] = mapped_column(DateTime, default=_utcnow)

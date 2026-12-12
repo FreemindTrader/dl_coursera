@@ -9,7 +9,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import config
-from .api import health
+from .api import health, routes_library
 from .database import init_db
 
 
@@ -35,6 +35,7 @@ def create_app() -> FastAPI:
     )
 
     app.include_router(health.router)
+    app.include_router(routes_library.router)
 
     assets_dir = config.FRONTEND_DIST / 'assets'
     if assets_dir.is_dir():

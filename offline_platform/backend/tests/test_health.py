@@ -1,21 +1,21 @@
 from __future__ import annotations
 
-import os
 import tempfile
 import unittest
+from pathlib import Path
+from unittest import mock
 
-_TMP = tempfile.mkdtemp(prefix='offline-platform-test-')
-os.environ.setdefault('OFFLINE_PLATFORM_DATA', _TMP)
-os.environ.setdefault('OFFLINE_PLATFORM_DB', 'sqlite:///%s/platform.db' % _TMP)
+from fastapi.testclient import TestClient
 
-from fastapi.testclient import TestClient  # noqa: E402
-
-from app.main import app  # noqa: E402
+from app import config
+from app.main import app, create_app
+from tests import support
 
 
 class HealthTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
+        support.reset_database()
         cls.client = TestClient(app)
         cls.client.__enter__()
 
@@ -37,10 +37,22 @@ class HealthTests(unittest.TestCase):
         self.assertEqual(response.status_code, 404)
         self.assertEqual(response.json()['detail'], 'Not Found')
 
-    def test_frontend_not_built_is_reported(self):
-        response = self.client.get('/')
+    def test_missing_frontend_build_is_reported(self):
+        empty = Path(tempfile.mkdtemp(prefix='no-frontend-')) / 'dist'
+        with mock.patch.object(config, 'FRONTEND_DIST', empty):
+            isolated = create_app()
+            with TestClient(isolated) as client:
+                response = client.get('/')
         self.assertEqual(response.status_code, 503)
         self.assertIn('Frontend build not found', response.json()['detail'])
+
+    @unittest.skipUnless(
+        (config.FRONTEND_DIST / 'index.html').is_file(), 'frontend build not present'
+    )
+    def test_built_frontend_is_served(self):
+        response = self.client.get('/')
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('<div id="root">', response.text)
 
 
 if __name__ == '__main__':
