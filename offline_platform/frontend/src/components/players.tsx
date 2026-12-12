@@ -306,9 +306,12 @@ export function ReadingLesson({ lesson, courseId }: { lesson: Lesson; courseId: 
 }
 
 export function UnavailableMedia({ kind }: { kind: string }) {
+  const message = kind && kind !== 'unavailable'
+    ? `No ${kind} file is available offline.`
+    : 'No offline copy is available for this item.';
   return (
     <div className="rounded-xl border border-amber-200 bg-amber-50 p-6 text-sm text-amber-900">
-      <p className="font-semibold">No {kind} file is available offline.</p>
+      <p className="font-semibold">{message}</p>
       <p className="mt-1">
         This item was not downloadable, was skipped, or belongs to an external lab. Nothing is
         fabricated to fill the gap.

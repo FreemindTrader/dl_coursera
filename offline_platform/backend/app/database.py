@@ -31,10 +31,24 @@ def _sqlite_pragmas(dbapi_connection, _record):
 SessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
 
 
+def _migrate_schema() -> None:
+    """Add columns introduced after the first release without dropping user data."""
+    with engine.begin() as connection:
+        columns = {
+            row[1] for row in connection.exec_driver_sql('PRAGMA table_info(lessons)')
+        }
+        if 'group_title' not in columns:
+            connection.exec_driver_sql(
+                "ALTER TABLE lessons ADD COLUMN group_title VARCHAR(700) "
+                "NOT NULL DEFAULT ''"
+            )
+
+
 def init_db() -> None:
     from . import models  # noqa: F401  (register mappings before create_all)
 
     Base.metadata.create_all(bind=engine)
+    _migrate_schema()
     with SessionLocal() as session:
         from .services.settings import seed_defaults
 

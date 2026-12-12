@@ -16,6 +16,7 @@ const course: CourseSummary = {
   source_url: '',
   module_count: 2,
   lesson_count: 6,
+  group_count: 0,
   completed_count: 3,
   progress_percent: 50,
   last_lesson_id: null,

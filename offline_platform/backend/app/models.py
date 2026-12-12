@@ -88,6 +88,7 @@ class Lesson(Base):
     source_id: Mapped[str] = mapped_column(String(160), default='')
     stable_key: Mapped[str] = mapped_column(String(700), default='', index=True)
     title: Mapped[str] = mapped_column(String(700), default='')
+    group_title: Mapped[str] = mapped_column(String(700), default='')
     lesson_type: Mapped[str] = mapped_column(String(24), default='reading')
     position: Mapped[int] = mapped_column(Integer, default=1)
     duration: Mapped[float | None] = mapped_column(Float, nullable=True)

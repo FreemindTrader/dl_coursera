@@ -144,3 +144,52 @@ test.describe('offline learning platform', () => {
     await expect(page.getByText('secret')).toHaveCount(0);
   });
 });
+
+type GroupedLesson = Lesson & { group_title: string };
+type GroupedCourse = {
+  id: number;
+  title: string;
+  collection_title: string;
+  modules: { title: string; lessons: GroupedLesson[] }[];
+};
+
+async function ibmWorkflowCourse(request: APIRequestContext): Promise<GroupedCourse | undefined> {
+  const response = await request.get('/api/library/courses?q=IBM%20AI%20Enterprise%20Workflow');
+  const body = await response.json();
+  const course = body.courses.find(
+    (item: GroupedCourse) => item.collection_title === 'IBM AI Enterprise Workflow',
+  );
+  if (!course) return undefined;
+  const detail = await request.get(`/api/library/courses/${course.id}`);
+  return (await detail.json()) as GroupedCourse;
+}
+
+test.describe('specialization outline parity', () => {
+  test('course page keeps Coursera lesson groups and withheld items', async ({ page, request }) => {
+    const course = await ibmWorkflowCourse(request);
+    test.skip(!course, 'IBM AI Enterprise Workflow archive is not imported');
+    const lessons = course!.modules.flatMap((module) => module.lessons);
+    const groups = [...new Set(lessons.map((lesson) => lesson.group_title).filter(Boolean))];
+
+    await page.goto(`/courses/${course!.id}`);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(course!.title);
+    expect(groups.length).toBeGreaterThan(lessons.length / 10);
+    for (const group of groups.slice(0, 3)) {
+      await expect(page.getByText(group, { exact: true }).first()).toBeVisible();
+    }
+    await expect(page.getByText('Not downloaded').first()).toBeVisible();
+  });
+
+  test('withheld item explains the gap and offers no completion', async ({ page, request }) => {
+    const course = await ibmWorkflowCourse(request);
+    test.skip(!course, 'IBM AI Enterprise Workflow archive is not imported');
+    const withheld = course!.modules
+      .flatMap((module) => module.lessons)
+      .find((lesson) => !lesson.available);
+    expect(withheld).toBeTruthy();
+
+    await page.goto(`/courses/${course!.id}/learn/${withheld!.id}`);
+    await expect(page.getByText('No offline copy is available for this item.')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Mark as complete' })).toHaveCount(0);
+  });
+});

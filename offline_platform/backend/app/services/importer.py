@@ -91,6 +91,7 @@ class LessonData:
     position: int
     duration: float | None = None
     available: bool = True
+    group_title: str = ''
     directory: Path | None = None
     resources: list[ResourceData] = field(default_factory=list)
 
@@ -281,76 +282,197 @@ def _build_resources(item_dir: Path | None) -> tuple[str, bool, list[ResourceDat
     return lesson_type, bool([r for r in resources if r.kind != 'attachment'] or attachments), resources
 
 
-def _module_lessons(module_dir: Path, module_node: dict) -> list[LessonData]:
+def _index(value: Any, default: int = -1) -> int:
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return default
+
+
+def _merge_lesson_items(
+    crawl_items: list[dict],
+    skipped_items: list[dict],
+    item_entries: list[tuple[int, Path]],
+) -> list[tuple[Path | None, dict, bool]]:
+    """Interleave downloaded items with outline items the crawler had to skip.
+
+    Downloaded directories are numbered by the order the crawler kept, so skipped entries are
+    re-inserted at the online position recorded on them. The third tuple value marks an entry
+    that has no local files because Coursera withheld it.
+    """
+    item_by_prefix = {prefix: path for prefix, path in item_entries}
+    downloaded: list[tuple[Path | None, dict]] = []
+    used: set[Path] = set()
+    for order, node in enumerate(crawl_items):
+        directory = item_by_prefix.get(order + 1)
+        if directory is None and order < len(item_entries):
+            directory = item_entries[order][1]
+        if directory is not None:
+            used.add(directory)
+        downloaded.append((directory, node))
+
+    total_guess = len(downloaded) + len(skipped_items)
+    by_position: dict[int, dict] = {}
+    leftovers: list[dict] = []
+    for node in skipped_items:
+        position = _index(node.get('position'))
+        if 0 <= position < total_guess and position not in by_position:
+            by_position[position] = node
+        else:
+            leftovers.append(node)
+
+    merged: list[tuple[Path | None, dict, bool]] = []
+    cursor = 0
+    for position in range(len(downloaded) + len(by_position)):
+        if position in by_position:
+            merged.append((None, by_position[position], True))
+        elif cursor < len(downloaded):
+            directory, node = downloaded[cursor]
+            cursor += 1
+            merged.append((directory, node, False))
+    merged.extend((None, node, True) for node in leftovers)
+    for _prefix, directory in item_entries:
+        if directory not in used:
+            merged.append((directory, {}, False))
+    return merged
+
+
+def _outline_slots(
+    nodes: list[dict],
+    skipped_by_key: dict[str, list[dict]],
+    *,
+    key_field: str,
+    index_field: str,
+) -> dict[int, tuple[dict, list[dict]]]:
+    """Place outline nodes at their online index, inserting withheld-only entries.
+
+    ``skippedItems`` records Course objects that Coursera withheld (locked quizzes, peer
+    reviews, whole modules or lessons) together with their online ``module_index`` and
+    ``lesson_index``. Nodes downloaded by the crawler keep the online relative order but are
+    not guaranteed to carry indexes, so a node with withheld children borrows their index and
+    the remaining nodes fill the free slots in crawl order.
+    """
+
+    reserved: dict[int, str] = {}
+    for key, children in skipped_by_key.items():
+        indexes = [
+            _index(child.get(index_field)) for child in children if _index(child.get(index_field)) >= 0
+        ]
+        if indexes:
+            reserved.setdefault(min(indexes), key)
+
+    slots: dict[int, tuple[dict, list[dict]]] = {}
+    cursor = 0
+
+    def free_slot() -> int:
+        nonlocal cursor
+        while cursor in slots or cursor in reserved:
+            cursor += 1
+        return cursor
+
+    for node in nodes:
+        key = str(node.get(key_field) or '')
+        children = skipped_by_key.get(key, [])
+        known = None
+        if children:
+            indexes = [
+                _index(child.get(index_field))
+                for child in children
+                if _index(child.get(index_field)) >= 0
+            ]
+            if indexes:
+                known = min(indexes)
+        slot = known if known is not None else free_slot()
+        slots[slot] = (node, children)
+        if slot >= cursor:
+            cursor = slot + 1
+
+    for key, children in skipped_by_key.items():
+        indexes = [
+            _index(child.get(index_field)) for child in children if _index(child.get(index_field)) >= 0
+        ]
+        slot = min(indexes) if indexes else free_slot()
+        if slot not in slots:
+            slots[slot] = ({}, children)
+
+    return slots
+
+
+def _module_lessons(
+    module_dir: Path | None,
+    module_node: dict,
+    *,
+    skipped_items: list[dict] | None = None,
+) -> list[LessonData]:
     lessons: list[LessonData] = []
-    lesson_entries = numbered_entries(module_dir)
+    lesson_entries = numbered_entries(module_dir) if module_dir is not None else []
     lesson_by_prefix = {prefix: path for prefix, path in lesson_entries}
     crawl_lessons = [node for node in module_node.get('lessons') or [] if isinstance(node, dict)]
 
-    sources: list[tuple[int, Path | None, dict]] = []
-    if crawl_lessons:
-        used: set[Path] = set()
-        for index, node in enumerate(crawl_lessons, start=1):
-            directory = lesson_by_prefix.get(index)
-            if directory is None and index <= len(lesson_entries):
-                directory = lesson_entries[index - 1][1]
-            if directory is not None:
-                used.add(directory)
-            sources.append((index, directory, node))
-        for prefix, directory in lesson_entries:
-            if directory not in used:
-                sources.append((prefix, directory, {}))
-        sources.sort(key=lambda item: (item[0], item[1].name if item[1] else ''))
-    else:
-        sources = [(prefix, directory, {}) for prefix, directory in lesson_entries]
+    skipped_by_lesson: dict[str, list[dict]] = {}
+    for node in skipped_items or []:
+        key = str(node.get('lesson_id') or node.get('lesson_slug') or '')
+        if key:
+            skipped_by_lesson.setdefault(key, []).append(node)
 
-    for lesson_index, (_prefix, lesson_dir, lesson_node) in enumerate(sources, start=1):
-        lesson_title = clean_title(lesson_node.get('name')) or (
-            prettify_slug(lesson_dir.name) if lesson_dir else 'Untitled lesson'
+    slots = _outline_slots(
+        crawl_lessons,
+        skipped_by_lesson,
+        key_field='id',
+        index_field='lesson_index',
+    )
+    used: set[Path] = set()
+    order = 0
+    for slot in sorted(slots):
+        lesson_node, skipped_for_lesson = slots[slot]
+        lesson_dir = None
+        if lesson_node:
+            order += 1
+            lesson_dir = lesson_by_prefix.get(order)
+            if lesson_dir is None and order <= len(lesson_entries):
+                lesson_dir = lesson_entries[order - 1][1]
+            if lesson_dir is not None:
+                used.add(lesson_dir)
+        slots[slot] = (lesson_node, skipped_for_lesson, lesson_dir)
+    for _prefix, lesson_dir in lesson_entries:
+        if lesson_dir in used:
+            continue
+        slot = 0
+        while slot in slots:
+            slot += 1
+        slots[slot] = ({}, [], lesson_dir)
+        used.add(lesson_dir)
+
+    for slot in sorted(slots):
+        lesson_node, skipped_for_lesson, lesson_dir = slots[slot]
+        lesson_title = (
+            clean_title(lesson_node.get('name'))
+            or clean_title((skipped_for_lesson[0] if skipped_for_lesson else {}).get('lesson_title'))
+            or (prettify_slug(lesson_dir.name) if lesson_dir else 'Untitled lesson')
         )
-        lesson_slug = str(lesson_node.get('slug') or (lesson_dir.name if lesson_dir else ''))
-        if lesson_dir is None:
-            lessons.append(
-                LessonData(
-                    source_id=str(lesson_node.get('id') or ''),
-                    stable_key=lesson_slug,
-                    title=lesson_title,
-                    lesson_type=ITEM_TYPE_MAP.get(str(lesson_node.get('type') or ''), 'unavailable'),
-                    position=lesson_index * 1000,
-                    available=False,
-                )
-            )
-            continue
-
+        lesson_slug = str(
+            lesson_node.get('slug')
+            or (skipped_for_lesson[0].get('lesson_slug') if skipped_for_lesson else '')
+            or (lesson_dir.name if lesson_dir else '')
+        )
+        group_title = clean_title(lesson_node.get('name')) or (
+            clean_title(skipped_for_lesson[0].get('lesson_title')) if skipped_for_lesson else ''
+        )
         items = [node for node in lesson_node.get('items') or [] if isinstance(node, dict)]
-        item_entries = numbered_entries(lesson_dir)
-        item_by_prefix = {prefix: path for prefix, path in item_entries}
-        item_sources: list[tuple[int, Path | None, dict]] = []
-        if items:
-            used_items: set[Path] = set()
-            for index, node in enumerate(items, start=1):
-                directory = item_by_prefix.get(index)
-                if directory is None and index <= len(item_entries):
-                    directory = item_entries[index - 1][1]
-                if directory is not None:
-                    used_items.add(directory)
-                item_sources.append((index, directory, node))
-            for prefix, directory in item_entries:
-                if directory not in used_items:
-                    item_sources.append((prefix, directory, {}))
-            item_sources.sort(key=lambda item: (item[0], item[1].name if item[1] else ''))
-        elif item_entries:
-            item_sources = [(prefix, directory, {}) for prefix, directory in item_entries]
-        else:
-            direct_files = _files(lesson_dir)
-            lesson_type, available, resources = _build_resources(lesson_dir if direct_files else None)
+        item_entries = numbered_entries(lesson_dir) if lesson_dir is not None else []
+
+        if not items and not skipped_for_lesson:
+            direct_files = _files(lesson_dir) if lesson_dir is not None else []
+            lesson_type, available, resources = _build_resources(
+                lesson_dir if direct_files else None
+            )
             lessons.append(
                 LessonData(
                     source_id=str(lesson_node.get('id') or ''),
                     stable_key=lesson_slug,
                     title=lesson_title,
                     lesson_type=lesson_type or 'unavailable',
-                    position=lesson_index * 1000,
+                    position=(slot + 1) * 1000,
                     available=available,
                     directory=lesson_dir,
                     resources=resources,
@@ -358,47 +480,32 @@ def _module_lessons(module_dir: Path, module_node: dict) -> list[LessonData]:
             )
             continue
 
-        if not item_sources:
-            lesson_type, available, resources = _build_resources(lesson_dir)
-            lessons.append(
-                LessonData(
-                    source_id=str(lesson_node.get('id') or ''),
-                    stable_key=lesson_slug,
-                    title=lesson_title,
-                    lesson_type=lesson_type or 'unavailable',
-                    position=lesson_index * 1000,
-                    available=available,
-                    directory=lesson_dir,
-                    resources=resources,
-                )
-            )
-            continue
-
-        for item_index, (item_prefix, item_dir, item_node) in enumerate(item_sources, start=1):
-            title = clean_title(item_node.get('name'))
+        merged = _merge_lesson_items(items, skipped_for_lesson, item_entries)
+        for item_index, (item_dir, item_node, withheld) in enumerate(merged, start=1):
+            title = clean_title(item_node.get('name') or item_node.get('title'))
             if not title:
                 title = prettify_slug(item_dir.name) if item_dir else lesson_title
+            declared = ITEM_TYPE_MAP.get(str(item_node.get('type') or ''), '')
             if item_dir is None:
-                lesson_type = ITEM_TYPE_MAP.get(str(item_node.get('type') or ''), 'unavailable')
+                lesson_type = 'unavailable' if withheld else (declared or 'unavailable')
                 available = False
                 resources: list[ResourceData] = []
             else:
                 lesson_type, available, resources = _build_resources(item_dir)
-                if lesson_type == 'unavailable':
-                    lesson_type = ITEM_TYPE_MAP.get(
-                        str(item_node.get('type') or ''), 'attachment'
-                    )
+                if declared == 'quiz' and resources:
+                    lesson_type = 'quiz'
+                elif lesson_type == 'unavailable':
+                    lesson_type = declared or 'attachment'
                     available = False
+            identity = item_dir.name if item_dir else str(item_node.get('slug') or item_index)
             lessons.append(
                 LessonData(
                     source_id=str(item_node.get('id') or ''),
-                    stable_key='%s/%s' % (
-                        lesson_slug,
-                        item_dir.name if item_dir else str(item_prefix),
-                    ),
+                    stable_key='%s/%s' % (lesson_slug, identity),
                     title=title,
+                    group_title=group_title,
                     lesson_type=lesson_type,
-                    position=(lesson_index - 1) * 1000 + item_index,
+                    position=slot * 1000 + item_index,
                     available=available,
                     directory=item_dir,
                     resources=resources,
@@ -493,17 +600,62 @@ def build_course_data(
 
     modules: list[ModuleData] = []
     module_dirs = numbered_entries(course_dir)
+    module_by_prefix = {prefix: path for prefix, path in module_dirs}
     crawl_modules = [node for node in crawl.get('modules') or [] if isinstance(node, dict)]
-    for module_position, (module_dir, module_node) in enumerate(
-        _match_by_position(module_dirs, crawl_modules), start=1
-    ):
+    skipped_items = [
+        node for node in crawl.get('skippedItems') or [] if isinstance(node, dict)
+    ]
+
+    skipped_by_module: dict[str, list[dict]] = {}
+    for node in skipped_items:
+        key = str(node.get('module_id') or node.get('module_slug') or '')
+        if key:
+            skipped_by_module.setdefault(key, []).append(node)
+
+    slots = _outline_slots(
+        crawl_modules,
+        skipped_by_module,
+        key_field='id',
+        index_field='module_index',
+    )
+    used_dirs: set[Path] = set()
+    order = 0
+    for slot in sorted(slots):
+        module_node, skipped_for_module = slots[slot]
+        module_dir = None
+        if module_node:
+            order += 1
+            module_dir = module_by_prefix.get(order)
+            if module_dir is None and order <= len(module_dirs):
+                module_dir = module_dirs[order - 1][1]
+            if module_dir is not None:
+                used_dirs.add(module_dir)
+        slots[slot] = (module_node, skipped_for_module, module_dir)
+    for _prefix, module_dir in module_dirs:
+        if module_dir in used_dirs:
+            continue
+        slot = 0
+        while slot in slots:
+            slot += 1
+        slots[slot] = ({}, [], module_dir)
+        used_dirs.add(module_dir)
+
+    for module_position, slot in enumerate(sorted(slots), start=1):
+        module_node, skipped_for_module, module_dir = slots[slot]
+        withheld = skipped_for_module[0] if skipped_for_module else {}
         modules.append(
             ModuleData(
-                source_id=str(module_node.get('id') or ''),
-                title=clean_title(module_node.get('name')) or prettify_slug(module_dir.name),
+                source_id=str(module_node.get('id') or withheld.get('module_id') or ''),
+                title=clean_title(module_node.get('name'))
+                or clean_title(withheld.get('module_title'))
+                or (prettify_slug(module_dir.name) if module_dir else 'Untitled module'),
                 description=clean_title(module_node.get('description')),
                 position=module_position,
-                lessons=_module_lessons(module_dir, module_node),
+                lessons=_module_lessons(
+                    module_dir,
+                    module_node,
+                    skipped_items=skipped_for_module,
+                ),
             )
         )
 
@@ -629,23 +781,46 @@ def import_course_data(session: Session, data: CourseData, stats: ImportStats) -
         module.description = module_data.description
         stats.modules += 1
 
-        existing_lessons = {
-            lesson.position: lesson for lesson in session.scalars(
-                select(Lesson).where(Lesson.module_id == module.id)
-            )
+        existing_lessons = list(
+            session.scalars(select(Lesson).where(Lesson.module_id == module.id))
+        )
+        by_key = {
+            lesson.stable_key: lesson for lesson in existing_lessons if lesson.stable_key
         }
+        by_position = {lesson.position: lesson for lesson in existing_lessons}
+        # Free every position first so inserted outline items cannot collide with a swap.
+        offset = (
+            max(
+                max((lesson.position for lesson in existing_lessons), default=0),
+                max((item.position for item in module_data.lessons), default=0),
+            )
+            + 1
+        )
+        for lesson in existing_lessons:
+            lesson.position += offset
+        # Flush the offset first: assignments below may swap positions between rows.
+        session.flush()
+        matched: set[int] = set()
         for lesson_data in module_data.lessons:
-            lesson = existing_lessons.get(lesson_data.position)
+            lesson = by_key.get(lesson_data.stable_key)
+            if lesson is None or id(lesson) in matched:
+                lesson = by_position.get(lesson_data.position)
+            if lesson is not None and id(lesson) in matched:
+                lesson = None
             if lesson is None:
                 lesson = Lesson(module_id=module.id, position=lesson_data.position)
                 session.add(lesson)
                 session.flush()
+            else:
+                matched.add(id(lesson))
             lesson.source_id = lesson_data.source_id
             lesson.stable_key = lesson_data.stable_key
             lesson.title = lesson_data.title
+            lesson.group_title = lesson_data.group_title
             lesson.lesson_type = lesson_data.lesson_type
             lesson.duration = lesson_data.duration
             lesson.available = lesson_data.available
+            lesson.position = lesson_data.position
             stats.lessons += 1
 
             session.execute(delete(Resource).where(Resource.lesson_id == lesson.id))
@@ -662,6 +837,18 @@ def import_course_data(session: Session, data: CourseData, stats: ImportStats) -
                     )
                 )
                 stats.resources += 1
+
+        for lesson in existing_lessons:
+            if id(lesson) in matched:
+                continue
+            # The lesson is no longer part of the Coursera outline; keeping it at a free
+            # position would surface content the course has removed.
+            session.delete(lesson)
+
+    wanted_modules = {module_data.position for module_data in data.modules}
+    for position, module in existing_modules.items():
+        if position not in wanted_modules:
+            session.delete(module)
     session.commit()
 
     manifest = build_manifest(data)
@@ -699,7 +886,9 @@ def discover_library(
                 'id': course_node.get('id'),
                 'name': course_node.get('name'),
                 'slug': course_node.get('slug'),
+                'description': course_node.get('description') or '',
                 'modules': course_node.get('modules') or [],
+                'skippedItems': course_node.get('skippedItems') or [],
             }
             certificate_course = None
             if certificate:

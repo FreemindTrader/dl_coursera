@@ -169,3 +169,88 @@ testing, known issues, screenshots) and the README section "Offline learning pla
   the audio player is unit-tested.
 - Server binds loopback only and has no authentication.
 - Push, publish and deploy remain unauthorized.
+
+---
+
+## IBM AI Enterprise Workflow download and offline parity (2026-12-12)
+
+### Objective
+
+Download
+`https://www.coursera.org/organizations/eli-lilly/specializations/ibm-ai-workflow?authProvider=eli-lilly`
+with the existing downloader, import it, and prove that the offline UI keeps the Coursera
+outline (modules, lesson groups, item order, withheld items) and plays/renders the new
+content. Fix every bug found in that path. Archive stays read-only; metadata is real Coursera
+data.
+
+### Download evidence
+
+Command (exit non-zero, 45 m 30 s, 444/444 tasks, 0 logged errors):
+
+```powershell
+python dl_coursera_run.py ibm-ai-workflow --spec --outdir "C:/Coursera/Archive" `
+  --cookies "C:/Coursera/CourseraCookies.txt" --quiz --download-reading-audio --verify-download
+```
+
+The non-zero exit came from four false PARTIAL audit results, not from failed downloads:
+three "missing local asset references" caused by cross-page anchors, and one lecture
+(`Evaluation Metrics`) whose video was attributed to the reading supplement with the same
+slug. One UNSUPPORTED (`Case Study Answer Key Notebook`, ungraded lab) and 57
+ACCESS-RESTRICTED locked items are expected.
+
+### Fixes
+
+- `dl_coursera/completeness.py`:
+  - `_content_stats()` scans only real asset attributes (`img`, `video`, `audio`, `source`,
+    `track`, `link`, `script`, `iframe`, `object`, `embed`, `input`) instead of every
+    `href`/`src`, so `references.html#smote`-style page links no longer count as assets.
+  - `_find_item_dir()` accepts a `claimed` set and `verify_course()` consumes one directory per
+    outline item, so repeated slugs in a lesson (`evaluation-metrics` reading + lecture) map to
+    their own directories.
+- `offline_platform/backend/app/services/importer.py`:
+  - specialization children keep `skippedItems` and `description` from the spec crawl;
+  - `_outline_slots()` places modules and lessons by Coursera `module_index`/`lesson_index`,
+    keyed by `module_id`/`lesson_id`, and inserts withheld-only modules/lessons
+    (capstone modules 2–4, MCP lesson 3);
+  - `_module_lessons()` merges withheld items at their online `position` and labels them
+    `unavailable`;
+  - `import_course_data()` deletes outline rows that Coursera no longer lists, including stale
+    modules, so a rescan no longer leaves duplicated rows behind.
+- `dl_coursera_run.py` audit path unchanged; the archive and its original reports were not
+  rewritten.
+- UI: `LessonView` hides completion for unavailable items and `UnavailableMedia` says
+  "No offline copy is available for this item."; quiz pages render once with the self-review
+  callout; `LessonView.test` gained a withheld case; `src/test/setup.ts` cleans the DOM
+  between tests.
+
+### Verification (executed in this task)
+
+- `python -m unittest discover -s offline_platform/backend/tests -t offline_platform/backend`
+  → `Ran 66 tests`, `OK`.
+- `python -m unittest discover -s test -t .` (downloader) → `Ran 104 tests`,
+  `OK (skipped=2)`.
+- `npm test` → 4 files, 12 tests passed; `npm run build` → exit 0
+  (`index-BDEHv3fa.js`).
+- `npx playwright test` with `OFFLINE_PLATFORM_PYTHON` set → `11 passed, 2 skipped`
+  (two new specialization tests: grouped outline + withheld item).
+- Import: `courses=35 modules=122 lessons=1399 resources=2063`, 0 errors.
+- Outline parity: 304/304 entries for the six new courses, exact module/lesson/item order and
+  availability; 7 titles differ only by collapsed whitespace. Same check on
+  `ibm-rag-and-agentic-ai`: 418/418 entries.
+- Re-audit of the new archive (cached spec inventory): every course `complete: True`,
+  `PARTIAL=0`, `MISSING=0`; 246 COMPLETE, 57 ACCESS-RESTRICTED, 1 UNSUPPORTED.
+- UI evidence: `docs/screenshots/ibm-ai-workflow-{course,outline,video,reading,quiz,withheld}.png`.
+
+### State
+
+`INTEGRATION VERIFIED` for download import and outline parity; `TEST VERIFIED` for the
+platform build, unit and E2E suites. Local commit only. Push, publish and re-download remain
+unauthorized.
+
+### Limits
+
+- Titles with double or non-breaking spaces are normalised by the importer; a handful of
+  labels differ from Coursera by whitespace only.
+- The specialization has no Jellyfin artwork, so course cards use the monogram placeholder.
+- 57 items are locked for this account on Coursera; offline they are listed and labelled, not
+  fabricated.

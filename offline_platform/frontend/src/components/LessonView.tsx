@@ -16,6 +16,8 @@ export function LessonView({ lesson, courseId, onSavePosition, onCompleted, onTo
     ?? lesson.resources.find((resource) => resource.kind === 'reading')
     ?? lesson.resources.find((resource) => resource.kind === 'audio');
   const subtitles = lesson.resources.filter((resource) => resource.kind === 'subtitle');
+  const quizPage = lesson.lesson_type === 'quiz'
+    && lesson.resources.some((resource) => resource.kind === 'reading');
 
   return (
     <div className="min-h-[320px]">
@@ -29,19 +31,40 @@ export function LessonView({ lesson, courseId, onSavePosition, onCompleted, onTo
             {subtitles.length} subtitle track{subtitles.length === 1 ? '' : 's'}
           </span>
         ) : null}
-        <button
-          className={`ml-auto ${lesson.progress.completed ? 'btn-secondary' : 'btn-primary'} !px-3 !py-1.5 text-xs`}
-          onClick={() => onToggleComplete(!lesson.progress.completed)}
-          disabled={saving}
-        >
-          {saving ? 'Saving…' : lesson.progress.completed ? 'Mark as incomplete' : 'Mark as complete'}
-        </button>
+        {lesson.available ? (
+          <button
+            className={`ml-auto ${lesson.progress.completed ? 'btn-secondary' : 'btn-primary'} !px-3 !py-1.5 text-xs`}
+            onClick={() => onToggleComplete(!lesson.progress.completed)}
+            disabled={saving}
+          >
+            {saving ? 'Saving…' : lesson.progress.completed ? 'Mark as incomplete' : 'Mark as complete'}
+          </button>
+        ) : (
+          <span className="ml-auto text-xs font-medium text-amber-700">
+            Coursera withheld this item from this account
+          </span>
+        )}
       </div>
-      <h1 className="mt-3 text-2xl font-semibold tracking-tight text-slate-900">{lesson.title}</h1>
+      {lesson.group_title ? (
+        <p className="mt-3 text-xs font-medium uppercase tracking-wide text-slate-400">{lesson.group_title}</p>
+      ) : null}
+      <h1 className={`${lesson.group_title ? 'mt-1' : 'mt-3'} text-2xl font-semibold tracking-tight text-slate-900`}>{lesson.title}</h1>
 
       <div className="mt-6">
         {lesson.lesson_type === 'quiz' ? (
-          lesson.available ? <QuizPanel /> : <UnavailableMedia kind="quiz" />
+          quizPage ? (
+            <div>
+              <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+                Offline practice quiz. Coursera does not expose answer keys, so nothing is graded
+                here; read the questions below and mark the item complete when you are satisfied.
+              </div>
+              <ReadingLesson lesson={lesson} courseId={courseId} />
+            </div>
+          ) : lesson.available ? (
+            <QuizPanel />
+          ) : (
+            <UnavailableMedia kind="quiz" />
+          )
         ) : !lesson.available || !primary ? (
           <UnavailableMedia kind={lesson.lesson_type} />
         ) : lesson.lesson_type === 'video' ? (
@@ -72,8 +95,8 @@ function QuizPanel() {
         mark the lesson complete when you are satisfied.
       </p>
       <p className="mt-2 text-xs text-slate-500">
-        If the quiz was downloaded with <code className="rounded bg-slate-100 px-1">--quiz</code>,
-        its files appear under downloadable resources. Graded assignments are out of scope.
+        When the quiz page was downloaded with <code className="rounded bg-slate-100 px-1">--quiz</code>,
+        its questions are shown above. Graded assignments are out of scope.
       </p>
     </div>
   );

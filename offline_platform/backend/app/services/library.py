@@ -30,6 +30,21 @@ def _counts_subqueries():
         .group_by(Module.course_id)
         .subquery()
     )
+    distinct_groups = (
+        select(Module.course_id.label('course_id'), Lesson.module_id, Lesson.group_title)
+        .join(Lesson, Lesson.module_id == Module.id)
+        .where(Lesson.group_title != '')
+        .distinct()
+        .subquery()
+    )
+    groups = (
+        select(
+            distinct_groups.c.course_id,
+            func.count().label('group_count'),
+        )
+        .group_by(distinct_groups.c.course_id)
+        .subquery()
+    )
     completed = (
         select(
             Module.course_id.label('course_id'),
@@ -41,7 +56,7 @@ def _counts_subqueries():
         .group_by(Module.course_id)
         .subquery()
     )
-    return lessons, modules, completed
+    return lessons, modules, groups, completed
 
 
 def list_course_summaries(
@@ -52,16 +67,18 @@ def list_course_summaries(
     limit: int = 200,
     offset: int = 0,
 ) -> tuple[list[CourseSummaryOut], int]:
-    lessons, modules, completed = _counts_subqueries()
+    lessons, modules, groups, completed = _counts_subqueries()
     statement = (
         select(
             Course,
             func.coalesce(modules.c.module_count, 0),
             func.coalesce(lessons.c.lesson_count, 0),
+            func.coalesce(groups.c.group_count, 0),
             func.coalesce(completed.c.completed_count, 0),
         )
         .outerjoin(modules, modules.c.course_id == Course.id)
         .outerjoin(lessons, lessons.c.course_id == Course.id)
+        .outerjoin(groups, groups.c.course_id == Course.id)
         .outerjoin(completed, completed.c.course_id == Course.id)
     )
     if query:
@@ -93,8 +110,15 @@ def list_course_summaries(
         for state in session.scalars(select(CourseState))
     }
     summaries = [
-        _summary(course, int(module_count), int(lesson_count), int(done), states.get(course.id))
-        for course, module_count, lesson_count, done in rows
+        _summary(
+            course,
+            int(module_count),
+            int(lesson_count),
+            int(group_count),
+            int(done),
+            states.get(course.id),
+        )
+        for course, module_count, lesson_count, group_count, done in rows
     ]
     return summaries, int(total)
 
@@ -103,6 +127,7 @@ def _summary(
     course: Course,
     module_count: int,
     lesson_count: int,
+    group_count: int,
     completed_count: int,
     state: CourseState | None,
 ) -> CourseSummaryOut:
@@ -119,6 +144,7 @@ def _summary(
         source_url=course.source_url,
         module_count=module_count,
         lesson_count=lesson_count,
+        group_count=group_count,
         completed_count=completed_count,
         progress_percent=round(percent, 1),
         last_lesson_id=state.last_lesson_id if state else None,
@@ -149,6 +175,7 @@ def lesson_out(lesson: Lesson) -> LessonOut:
         id=lesson.id,
         module_id=lesson.module_id,
         title=lesson.title,
+        group_title=lesson.group_title,
         lesson_type=lesson.lesson_type,
         position=lesson.position,
         duration=lesson.duration,
@@ -176,6 +203,14 @@ def lesson_out(lesson: Lesson) -> LessonOut:
 def course_detail(course: Course) -> CourseDetailOut:
     lessons = [lesson for module in course.modules for lesson in module.lessons]
     completed = sum(1 for lesson in lessons if lesson.progress and lesson.progress.completed)
+    group_count = len(
+        {
+            (module.id, lesson.group_title)
+            for module in course.modules
+            for lesson in module.lessons
+            if lesson.group_title
+        }
+    )
     state = course.state
     percent = (completed / len(lessons) * 100.0) if lessons else 0.0
     summary = CourseSummaryOut(
@@ -190,6 +225,7 @@ def course_detail(course: Course) -> CourseDetailOut:
         source_url=course.source_url,
         module_count=len(course.modules),
         lesson_count=len(lessons),
+        group_count=group_count,
         completed_count=completed,
         progress_percent=round(percent, 1),
         last_lesson_id=state.last_lesson_id if state else None,

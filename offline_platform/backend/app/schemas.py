@@ -39,6 +39,7 @@ class LessonOut(BaseModel):
     id: int
     module_id: int
     title: str
+    group_title: str = ''
     lesson_type: str
     position: int
     duration: float | None
@@ -68,6 +69,7 @@ class CourseSummaryOut(BaseModel):
     source_url: str = ''
     module_count: int = 0
     lesson_count: int = 0
+    group_count: int = 0
     completed_count: int = 0
     progress_percent: float = 0.0
     last_lesson_id: int | None = None

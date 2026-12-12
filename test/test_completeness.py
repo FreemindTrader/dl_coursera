@@ -455,5 +455,82 @@ class SpecAuditTests(unittest.TestCase):
             )
 
 
+class DuplicateSlugAndLinkTests(unittest.TestCase):
+    """Slug collisions and cross-page links must not inflate the gap report."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.course = os.path.join(self.tmp.name, 'collision-course')
+        payload = {
+            'type': 'Course',
+            'id': 'course-collision',
+            'name': 'Collision Course',
+            'slug': 'collision-course',
+            'modules': [
+                {
+                    'type': 'Module',
+                    'id': 'module-1',
+                    'name': 'Week One',
+                    'slug': 'week-one',
+                    'lessons': [
+                        {
+                            'type': 'Lesson',
+                            'id': 'lesson-1',
+                            'name': 'Evaluation metrics',
+                            'slug': 'evaluation-metrics',
+                            'items': [
+                                {
+                                    'type': 'Supplement',
+                                    'id': 'reading-1',
+                                    'name': 'Evaluation Metrics',
+                                    'slug': 'evaluation-metrics',
+                                    'items': [{'type': 'CML', 'html': '<p>Reading</p>'}],
+                                },
+                                {
+                                    'type': 'Lecture',
+                                    'id': 'lecture-1',
+                                    'name': 'Evaluation Metrics',
+                                    'slug': 'evaluation-metrics',
+                                    'videos': [{'url_video': 'https://example.test/v.mp4'}],
+                                },
+                            ],
+                        }
+                    ],
+                }
+            ],
+            'skippedItems': [],
+        }
+        _write(
+            os.path.join(self.course, '.cache', 'crawl.json'),
+            json.dumps(payload),
+        )
+        item_root = os.path.join(self.course, '01@week-one', '01@evaluation-metrics')
+        _write(
+            os.path.join(
+                item_root,
+                '01@evaluation-metrics',
+                '01@evaluation-metrics.html',
+            ),
+            '<html><body><p>Reading</p>'
+            '<a href="references.html#smote">SMOTE</a>'
+            '<a href="other-page.html">Other page</a></body></html>',
+        )
+        _write(os.path.join(item_root, '02@evaluation-metrics', '01@.mp4'), b'MP4')
+
+    def test_repeated_slug_audits_each_downloaded_directory(self):
+        report = verify_course(self.course, cached_inventory(self.course))
+        statuses = {entry['id']: entry['download_status'] for entry in report['items']}
+        self.assertEqual(statuses['reading-1'], 'COMPLETE')
+        self.assertEqual(statuses['lecture-1'], 'COMPLETE')
+        self.assertTrue(report['complete'])
+
+    def test_cross_page_links_are_not_treated_as_missing_assets(self):
+        report = verify_course(self.course, cached_inventory(self.course))
+        by_id = {entry['id']: entry for entry in report['items']}
+        self.assertEqual(by_id['reading-1']['missing_assets'], [])
+        self.assertEqual(by_id['reading-1']['content']['local_refs'], 0)
+
+
 if __name__ == '__main__':
     unittest.main()

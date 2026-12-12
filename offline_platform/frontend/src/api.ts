@@ -27,6 +27,7 @@ export type Lesson = {
   id: number;
   module_id: number;
   title: string;
+  group_title: string;
   lesson_type: string;
   position: number;
   duration: number | null;
@@ -56,6 +57,7 @@ export type CourseSummary = {
   source_url: string;
   module_count: number;
   lesson_count: number;
+  group_count: number;
   completed_count: number;
   progress_percent: number;
   last_lesson_id: number | null;

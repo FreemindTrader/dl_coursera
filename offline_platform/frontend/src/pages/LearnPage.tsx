@@ -4,6 +4,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { fetchCourse, saveLessonProgress, type Lesson } from '../api';
 import { LessonView } from '../components/LessonView';
 import { ErrorPanel, LessonTypeIcon, ProgressBar, Spinner } from '../components/ui';
+import { groupLessons } from '../lib/lessonGroups';
 
 export function LearnPage() {
   const { courseId = '', lessonId } = useParams();
@@ -155,33 +156,44 @@ export function LearnPage() {
                     </svg>
                   </button>
                   {open ? (
-                    <ol className="pb-2">
-                      {module.lessons.map((lesson) => {
-                        const active = lesson.id === activeLesson?.id;
-                        return (
-                          <li key={lesson.id}>
-                            <Link
-                              to={`/courses/${data.id}/learn/${lesson.id}`}
-                              onClick={() => setSidebarOpen(false)}
-                              className={`flex items-start gap-2.5 px-4 py-2 text-sm ${
-                                active ? 'border-l-2 border-brand-700 bg-brand-50 font-medium text-brand-900' : 'border-l-2 border-transparent text-slate-600 hover:bg-slate-50'
-                              }`}
-                              aria-current={active ? 'page' : undefined}
-                            >
-                              <span className={`mt-0.5 ${lesson.progress.completed ? 'text-emerald-500' : lesson.available ? 'text-slate-400' : 'text-rose-400'}`}>
-                                <LessonTypeIcon type={lesson.lesson_type} />
-                              </span>
-                              <span className="min-w-0 flex-1 leading-snug">{lesson.title}</span>
-                              {lesson.progress.completed ? (
-                                <svg className="mt-0.5 h-4 w-4 shrink-0 text-emerald-500" viewBox="0 0 20 20" fill="currentColor" aria-hidden>
-                                  <path d="M16.7 5.3a1 1 0 0 1 0 1.4l-7.5 7.5a1 1 0 0 1-1.4 0L3.3 9.7a1 1 0 1 1 1.4-1.4l3.8 3.8 6.8-6.8a1 1 0 0 1 1.4 0Z" />
-                                </svg>
-                              ) : null}
-                            </Link>
-                          </li>
-                        );
-                      })}
-                    </ol>
+                    <div className="pb-2">
+                      {groupLessons(module.lessons).map((group, groupIndex) => (
+                        <div key={`${module.id}-${groupIndex}-${group.title}`}>
+                          {group.title ? (
+                            <p className="px-4 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+                              {group.title}
+                            </p>
+                          ) : null}
+                          <ol>
+                            {group.lessons.map((lesson) => {
+                              const active = lesson.id === activeLesson?.id;
+                              return (
+                                <li key={lesson.id}>
+                                  <Link
+                                    to={`/courses/${data.id}/learn/${lesson.id}`}
+                                    onClick={() => setSidebarOpen(false)}
+                                    className={`flex items-start gap-2.5 px-4 py-2 text-sm ${
+                                      active ? 'border-l-2 border-brand-700 bg-brand-50 font-medium text-brand-900' : 'border-l-2 border-transparent text-slate-600 hover:bg-slate-50'
+                                    }`}
+                                    aria-current={active ? 'page' : undefined}
+                                  >
+                                    <span className={`mt-0.5 ${lesson.progress.completed ? 'text-emerald-500' : lesson.available ? 'text-slate-400' : 'text-rose-400'}`}>
+                                      <LessonTypeIcon type={lesson.lesson_type} />
+                                    </span>
+                                    <span className="min-w-0 flex-1 leading-snug">{lesson.title}</span>
+                                    {lesson.progress.completed ? (
+                                      <svg className="mt-0.5 h-4 w-4 shrink-0 text-emerald-500" viewBox="0 0 20 20" fill="currentColor" aria-hidden>
+                                        <path d="M16.7 5.3a1 1 0 0 1 0 1.4l-7.5 7.5a1 1 0 0 1-1.4 0L3.3 9.7a1 1 0 1 1 1.4-1.4l3.8 3.8 6.8-6.8a1 1 0 0 1 1.4 0Z" />
+                                      </svg>
+                                    ) : null}
+                                  </Link>
+                                </li>
+                              );
+                            })}
+                          </ol>
+                        </div>
+                      ))}
+                    </div>
                   ) : null}
                 </div>
               );

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -107,6 +108,254 @@ class ImporterTests(unittest.TestCase):
         with support.session() as session:
             stats = importer.import_library(session, self.root / 'does-not-exist')
             self.assertTrue(any('not found' in error for error in stats.errors))
+
+
+class OutlineParityTests(unittest.TestCase):
+    """Skipped Coursera items and lesson grouping must survive import and rescan."""
+
+    @classmethod
+    def setUpClass(cls):
+        support.reset_database()
+        cls.root = Path(tempfile.mkdtemp(prefix='library-parity-'))
+        cls.course = cls.root / 'demo-course'
+        (cls.course / '.cache').mkdir(parents=True)
+        cls._write_crawl(1)
+        cls._make_items()
+        with support.session() as session:
+            importer.import_library(session, cls.root)
+        with support.session() as session:
+            cls.course_id = session.query(Course).one().id
+
+    @classmethod
+    def _write_crawl(cls, skipped_position: int) -> None:
+        crawl = {
+            'type': 'Course',
+            'id': 'course-parity',
+            'name': 'Parity Course',
+            'slug': 'demo-course',
+            'modules': [
+                {
+                    'id': 'module-1',
+                    'name': 'Module One',
+                    'slug': 'module-one',
+                    'lessons': [
+                        {
+                            'id': 'lesson-1',
+                            'name': 'Group A',
+                            'slug': 'group-a',
+                            'items': [
+                                {'type': 'Lecture', 'id': 'v1', 'name': 'Video A', 'slug': 'video-a'},
+                                {'type': 'Quiz', 'id': 'q1', 'name': 'Quiz A', 'slug': 'quiz-a'},
+                                {
+                                    'type': 'Supplement',
+                                    'id': 'r1',
+                                    'name': 'Reading A',
+                                    'slug': 'reading-a',
+                                },
+                            ],
+                        }
+                    ],
+                }
+            ],
+            'skippedItems': [
+                {
+                    'id': 'locked-1',
+                    'type': 'ungradedLab',
+                    'title': 'Locked Lab',
+                    'slug': 'locked-lab',
+                    'reason': 'item type is not supported by the downloader',
+                    'locked': True,
+                    'module_id': 'module-1',
+                    'lesson_id': 'lesson-1',
+                    'module_index': 0,
+                    'lesson_index': 0,
+                    'position': skipped_position,
+                }
+            ],
+        }
+        (cls.course / '.cache' / 'crawl.json').write_text(
+            json.dumps(crawl), encoding='utf-8'
+        )
+
+    @classmethod
+    def _make_items(cls) -> None:
+        lesson = cls.course / '01@module-one' / '01@group-a'
+        video = lesson / '01@video-a'
+        video.mkdir(parents=True)
+        (video / '01@.mp4').write_bytes(b'\x00' * 32)
+        quiz = lesson / '02@quiz-a'
+        quiz.mkdir(parents=True)
+        (quiz / '01@quiz-a.html').write_text('<html><body>Quiz</body></html>', encoding='utf-8')
+        reading = lesson / '03@reading-a'
+        reading.mkdir(parents=True)
+        (reading / '01@reading-a.html').write_text(
+            '<html><body>Reading</body></html>', encoding='utf-8'
+        )
+
+    def setUp(self):
+        self._write_crawl(1)
+        with support.session() as session:
+            importer.import_library(session, self.root)
+
+    def test_skipped_item_is_inserted_in_online_order(self):
+        with support.session() as session:
+            course = session.get(Course, self.course_id)
+            lessons = course.modules[0].lessons
+            self.assertEqual(
+                [lesson.title for lesson in lessons],
+                ['Video A', 'Locked Lab', 'Quiz A', 'Reading A'],
+            )
+            locked = lessons[1]
+            self.assertFalse(locked.available)
+            self.assertEqual(locked.lesson_type, 'unavailable')
+            self.assertEqual(locked.resources, [])
+            self.assertEqual(lessons[0].group_title, 'Group A')
+            self.assertEqual(lessons[2].group_title, 'Group A')
+
+    def test_quiz_page_keeps_its_declared_type(self):
+        with support.session() as session:
+            quiz = session.query(Lesson).filter(Lesson.title == 'Quiz A').one()
+            self.assertEqual(quiz.lesson_type, 'quiz')
+            self.assertTrue(quiz.available)
+            self.assertEqual([resource.kind for resource in quiz.resources], ['reading'])
+
+    def test_rescan_keeps_progress_when_positions_shift(self):
+        with support.session() as session:
+            video = session.query(Lesson).filter(Lesson.title == 'Video A').one()
+            video_id = video.id
+            session.add(
+                LessonProgress(lesson_id=video_id, completed=True, position_seconds=12.5)
+            )
+            session.commit()
+
+        self._write_crawl(0)
+        with support.session() as session:
+            importer.import_library(session, self.root)
+
+        with support.session() as session:
+            lessons = session.get(Course, self.course_id).modules[0].lessons
+            self.assertEqual(
+                [lesson.title for lesson in lessons],
+                ['Locked Lab', 'Video A', 'Quiz A', 'Reading A'],
+            )
+            video = session.query(Lesson).filter(Lesson.title == 'Video A').one()
+            self.assertEqual(video.id, video_id)
+            progress = session.query(LessonProgress).filter_by(lesson_id=video_id).one()
+            self.assertTrue(progress.completed)
+            self.assertAlmostEqual(progress.position_seconds, 12.5)
+
+
+class WithheldOutlineTests(unittest.TestCase):
+    """Modules and lessons Coursera withheld entirely must still appear in the outline."""
+
+    @classmethod
+    def setUpClass(cls):
+        support.reset_database()
+        cls.root = Path(tempfile.mkdtemp(prefix='library-withheld-'))
+        cls.course = cls.root / 'offline-course'
+        (cls.course / '.cache').mkdir(parents=True)
+        (cls.course / '01@module-one' / '01@group-a' / '01@video-a').mkdir(parents=True)
+        (cls.course / '01@module-one' / '01@group-a' / '01@video-a' / '01@.mp4').write_bytes(
+            b'\x00' * 32
+        )
+        cls._write_crawl(with_module_two=True)
+        with support.session() as session:
+            importer.import_library(session, cls.root)
+        with support.session() as session:
+            cls.course_id = session.query(Course).one().id
+
+    @classmethod
+    def _write_crawl(cls, *, with_module_two: bool) -> None:
+        skipped = [
+            {
+                'id': 'locked-in-one',
+                'type': 'ungradedAssignment',
+                'title': 'Locked Quiz',
+                'slug': 'locked-quiz',
+                'module_id': 'module-1',
+                'lesson_id': 'lesson-1',
+                'module_index': 0,
+                'lesson_index': 0,
+                'position': 1,
+            }
+        ]
+        if with_module_two:
+            skipped.append(
+                {
+                    'id': 'locked-module-two',
+                    'type': 'peer',
+                    'title': 'Locked Peer Review',
+                    'slug': 'locked-peer-review',
+                    'module_id': 'module-2',
+                    'module_title': 'Module Two',
+                    'lesson_id': 'lesson-2',
+                    'lesson_title': 'Group B',
+                    'module_index': 1,
+                    'lesson_index': 0,
+                    'position': 0,
+                }
+            )
+        crawl = {
+            'type': 'Course',
+            'id': 'course-withheld',
+            'name': 'Withheld Course',
+            'slug': 'offline-course',
+            'modules': [
+                {
+                    'id': 'module-1',
+                    'name': 'Module One',
+                    'slug': 'module-one',
+                    'lessons': [
+                        {
+                            'id': 'lesson-1',
+                            'name': 'Group A',
+                            'slug': 'group-a',
+                            'items': [
+                                {'type': 'Lecture', 'id': 'v1', 'name': 'Video A', 'slug': 'video-a'}
+                            ],
+                        }
+                    ],
+                }
+            ],
+            'skippedItems': skipped,
+        }
+        (cls.course / '.cache' / 'crawl.json').write_text(
+            json.dumps(crawl), encoding='utf-8'
+        )
+
+    def setUp(self):
+        self._write_crawl(with_module_two=True)
+        with support.session() as session:
+            importer.import_library(session, self.root)
+
+    def test_withheld_module_is_reconstructed_from_outline_metadata(self):
+        with support.session() as session:
+            course = session.get(Course, self.course_id)
+            self.assertEqual(
+                [module.title for module in course.modules], ['Module One', 'Module Two']
+            )
+            first = course.modules[0].lessons
+            self.assertEqual([lesson.title for lesson in first], ['Video A', 'Locked Quiz'])
+            self.assertEqual([lesson.available for lesson in first], [True, False])
+            second = course.modules[1].lessons
+            self.assertEqual([lesson.title for lesson in second], ['Locked Peer Review'])
+            self.assertEqual(second[0].group_title, 'Group B')
+            self.assertFalse(second[0].available)
+
+    def test_rescan_drops_outline_entries_that_disappear(self):
+        self._write_crawl(with_module_two=False)
+        with support.session() as session:
+            importer.import_library(session, self.root)
+        with support.session() as session:
+            course = session.get(Course, self.course_id)
+            self.assertEqual([module.title for module in course.modules], ['Module One'])
+            self.assertEqual(
+                [lesson.title for lesson in course.modules[0].lessons],
+                ['Video A', 'Locked Quiz'],
+            )
+            self.assertEqual(
+                session.query(Lesson).filter(Lesson.title == 'Locked Peer Review').count(), 0
+            )
 
 
 if __name__ == '__main__':

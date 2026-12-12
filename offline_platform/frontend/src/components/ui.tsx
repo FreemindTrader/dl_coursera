@@ -172,7 +172,7 @@ export function CourseCard({ course }: { course: CourseSummary }) {
           <p className="mt-1 line-clamp-2 text-sm text-slate-600">{course.description}</p>
         ) : null}
         <p className="mt-3 text-xs text-slate-500">
-          {course.module_count} modules · {course.lesson_count} lessons
+          {course.module_count} modules · {course.group_count || course.lesson_count} lessons
         </p>
         <div className="mt-2 flex items-center gap-2">
           <ProgressBar value={course.progress_percent} />

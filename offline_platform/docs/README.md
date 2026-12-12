@@ -17,9 +17,10 @@ browsable, playable course library. It uses only files that are already on disk 
 
 ## At a glance
 
-- **Library**: 29 courses, 104 modules, 897 lessons imported from `C:\Coursera\Archive`
+- **Library**: 35 courses, 122 modules, 1399 lessons imported from `C:\Coursera\Archive`
   (`IBM RAG and Agentic AI` 10 courses, `IBM Generative AI Engineering` 16 courses,
-  3 standalone courses).
+  `IBM AI Enterprise Workflow` 6 courses, 3 standalone courses). Outline entries Coursera
+  withheld appear at their online position and are labelled as unavailable.
 - **Playback**: local video with subtitles, audio-only lessons, sanitized readings in a
   sandboxed frame.
 - **Progress**: per-lesson position and completion stored in SQLite, resume from the library.

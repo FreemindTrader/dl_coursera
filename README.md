@@ -80,7 +80,7 @@ from — locally, with the network off.
 
 | Capability | Status | Notes |
 |---|---|---|
-| Import downloaded archives | Yes | 29 courses / 104 modules / 897 lessons imported from `C:\Coursera\Archive`, 0 errors |
+| Import downloaded archives | Yes | 35 courses / 122 modules / 1399 lessons imported from `C:\Coursera\Archive`, 0 errors; Coursera-withheld items keep their online position |
 | Library and search | Yes | Certificate groups first, course cards with progress, lesson-level search |
 | Course and module browsing | Yes | Per-lesson type badges and completion markers |
 | Video with subtitles | Yes | Local files, `206` range seeking, SRT converted to WebVTT |

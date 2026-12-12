@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import os
 import unittest
 from pathlib import Path
@@ -37,14 +38,26 @@ class RealArchiveImportTests(unittest.TestCase):
         )
 
     def test_lessons_and_types_match_the_archive(self):
+        crawl = json.loads((ARCHIVE / '.cache' / 'crawl.json').read_text(encoding='utf-8'))
+        online_items = 0
+        withheld_items = 0
+        for course in crawl.get('courses') or []:
+            online_items += sum(
+                len(lesson.get('items') or [])
+                for module in course.get('modules') or []
+                for lesson in module.get('lessons') or []
+            )
+            withheld_items += len(course.get('skippedItems') or [])
         with support.session() as session:
             total = session.query(Lesson).count()
+            unavailable = session.query(Lesson).filter(Lesson.available.is_(False)).count()
             videos = session.query(Lesson).filter(Lesson.lesson_type == 'video').count()
             readings = session.query(Lesson).filter(Lesson.lesson_type == 'reading').count()
-        self.assertEqual(total, 220)
+        self.assertEqual(total, online_items + withheld_items)
+        self.assertEqual(unavailable, withheld_items)
         self.assertEqual(videos, 110)
         self.assertEqual(readings, 110)
-        self.assertLessEqual(self.lesson_types, {'video', 'reading'})
+        self.assertLessEqual(self.lesson_types, {'video', 'reading', 'unavailable'})
 
     def test_collection_metadata_is_real(self):
         for course in self.courses:

@@ -42,12 +42,21 @@ STATUS_VALUES = (
     'NOT-APPLICABLE',
 )
 
-_ATTRIBUTE = re.compile(
-    r'\b(?:src|href)\s*=\s*(?P<quote>["\'])(?P<value>[^"\']+)(?P=quote)',
-    re.IGNORECASE,
-)
 _SCHEME = re.compile(r'^(?:[a-z][a-z0-9+.-]*:|//|#)', re.IGNORECASE)
 _PREFIX = re.compile(r'^\s*\d+\s*@\s*')
+_ASSET_ATTRIBUTES = {
+    'audio': ('src',),
+    'embed': ('src',),
+    'iframe': ('src',),
+    'img': ('src',),
+    'input': ('src',),
+    'link': ('href',),
+    'object': ('data',),
+    'script': ('src',),
+    'source': ('src',),
+    'track': ('src',),
+    'video': ('src', 'poster'),
+}
 
 
 @dataclass
@@ -348,24 +357,35 @@ def _find_dir(parent, slug, index=None):
     return None
 
 
-def _find_item_dir(lesson_dir, item):
+def _find_item_dir(lesson_dir, item, claimed=None):
+    """Find the downloaded directory for one inventory item.
+
+    Coursera sometimes repeats an item slug inside the same lesson (for example a reading
+    supplement and a lecture both named ``evaluation-metrics``). Directories are numbered in
+    download order, so every match after the first must be consumed by the next item with the
+    same slug instead of resolving to the same directory twice.
+    """
+
     if not lesson_dir:
         return None
     prefix = _slug_prefix(item.slug)
+    exact = []
+    relaxed = []
     for name in _children(lesson_dir):
         path = os.path.join(lesson_dir, name)
         if not os.path.isdir(path):
             continue
         stripped = _PREFIX.sub('', name).casefold()
         if stripped == prefix.casefold():
-            return path
-    for name in _children(lesson_dir):
-        path = os.path.join(lesson_dir, name)
-        if not os.path.isdir(path):
-            continue
-        stripped = _PREFIX.sub('', name).casefold()
-        if prefix and stripped.startswith(prefix.casefold()[:24]):
-            return path
+            exact.append(path)
+        elif prefix and stripped.startswith(prefix.casefold()[:24]):
+            relaxed.append(path)
+    for path in exact + relaxed:
+        if claimed is not None:
+            if path in claimed:
+                continue
+            claimed.add(path)
+        return path
     return None
 
 
@@ -399,17 +419,21 @@ def _content_stats(html_path):
         'missing_refs': [],
     }
     source_dir = os.path.dirname(html_path)
-    for match in _ATTRIBUTE.finditer(text):
-        value = match.group('value').strip()
-        if not value or _SCHEME.match(value) or value.startswith('/'):
+    for tag in soup.find_all(True):
+        attributes = _ASSET_ATTRIBUTES.get(tag.name.lower())
+        if not attributes:
             continue
-        cleaned = unquote(value).split('#', 1)[0].split('?', 1)[0]
-        if not cleaned:
-            continue
-        resolved = os.path.normpath(os.path.join(source_dir, cleaned))
-        stats['local_refs'] += 1
-        if not os.path.exists(resolved):
-            stats['missing_refs'].append(value)
+        for attribute in attributes:
+            value = str(tag.get(attribute) or '').strip()
+            if not value or _SCHEME.match(value) or value.startswith('/'):
+                continue
+            cleaned = unquote(value).split('#', 1)[0].split('?', 1)[0]
+            if not cleaned:
+                continue
+            resolved = os.path.normpath(os.path.join(source_dir, cleaned))
+            stats['local_refs'] += 1
+            if not os.path.exists(resolved):
+                stats['missing_refs'].append(value)
     return stats
 
 
@@ -562,6 +586,7 @@ def verify_course(course_dir, inventory, *, cached=None):
     if cached is None:
         cached = cached_assets(course_dir)
     entries = []
+    claimed_item_dirs: set[str] = set()
     for item in inventory.items:
         module_dir = _find_dir(course_dir, item.module_slug, item.module_index)
         lesson_dir = (
@@ -569,7 +594,9 @@ def verify_course(course_dir, inventory, *, cached=None):
             if module_dir
             else None
         )
-        item_dir = _find_item_dir(lesson_dir, item) if lesson_dir else None
+        item_dir = (
+            _find_item_dir(lesson_dir, item, claimed_item_dirs) if lesson_dir else None
+        )
         cached_item = cached.get(item.id)
 
         if item.locked:

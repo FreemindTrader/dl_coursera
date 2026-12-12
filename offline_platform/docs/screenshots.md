@@ -18,6 +18,12 @@ npx playwright test e2e/screenshots.spec.ts
 | [lesson-reading.png](../../docs/screenshots/lesson-reading.png) | Reading lesson |
 | [downloads.png](../../docs/screenshots/downloads.png) | Download manager |
 | [settings.png](../../docs/screenshots/settings.png) | Settings |
+| [ibm-ai-workflow-course.png](../../docs/screenshots/ibm-ai-workflow-course.png) | IBM AI Enterprise Workflow course overview |
+| [ibm-ai-workflow-outline.png](../../docs/screenshots/ibm-ai-workflow-outline.png) | Course content with Coursera lesson groups |
+| [ibm-ai-workflow-video.png](../../docs/screenshots/ibm-ai-workflow-video.png) | Video lesson for the specialization |
+| [ibm-ai-workflow-reading.png](../../docs/screenshots/ibm-ai-workflow-reading.png) | Reading with narration audio |
+| [ibm-ai-workflow-quiz.png](../../docs/screenshots/ibm-ai-workflow-quiz.png) | Downloaded practice quiz |
+| [ibm-ai-workflow-withheld.png](../../docs/screenshots/ibm-ai-workflow-withheld.png) | Withheld item |
 
 ## Library
 
@@ -66,3 +72,26 @@ Sections **LIBRARY** (library root, media library root, default download directo
 **DOWNLOADER** (cookies path with "Cookies file is present.", subtitle languages, quiz and
 narration defaults) and **PLAYBACK** (default speed, below the fold). The page states
 "Local paths and defaults. Nothing is uploaded."
+
+## IBM AI Enterprise Workflow
+
+Captured against `C:\Coursera\Archive\ibm-ai-workflow`, the sixth course
+(`AI Workflow: Machine Learning, Visual Recognition and NLP`).
+
+- **Course overview** — real Coursera description, `MODULES 2` and `LESSONS 11` (the Coursera
+  lesson-container count, not the 57 items), collection label
+  `IBM AI ENTERPRISE WORKFLOW`, and the placeholder monogram because no Jellyfin artwork was
+  exported for this specialization.
+- **Course content** — modules in online order with Coursera lesson titles
+  (`EVALUATION METRICS`, `MODEL PERFORMANCE`, `LINEAR MODELS`, …) and an item count per lesson,
+  including the duplicate `Evaluation Metrics` reading/lecture pair and the withheld
+  `Check for Understanding` items marked `Not downloaded`.
+- **Video lesson** — the course-objectives lecture plays its real 2:54 MP4, with the
+  `EVALUATION METRICS` group above the heading and the grouped sidebar.
+- **Reading** — `Evaluation Metrics: Through the Eyes of our Working Example` renders the
+  downloaded HTML with its 1:56 narration player inside the sandboxed frame.
+- **Quiz** — `Readiness Quiz` renders the downloaded questions (checkboxes and radio inputs)
+  with the self-review callout. No answer key is shown because Coursera does not provide one.
+- **Withheld item** — `Readiness Quiz Review` is shown at its online position with
+  "No offline copy is available for this item." and no completion button, because the account
+  cannot access it on Coursera either.

@@ -8,9 +8,14 @@ These are deliberate scope boundaries or honest gaps, not hidden failures.
   the platform shows a self-review panel and never fabricates answers. Graded assignments are
   out of scope.
 - **Quizzes appear only when downloaded with `--quiz`.** Otherwise the lesson is marked
-  `Not downloaded` or is absent from the outline, depending on the archive.
-- Items Coursera did not serve (locked labs, external tools) remain `unavailable`; the UI says
-  so explicitly rather than inventing content.
+  `Not downloaded`; for archives that record `skippedItems` it still appears in the outline at
+  its online position, otherwise it is absent.
+- Items Coursera did not serve (locked quizzes, labs, peer reviews) remain `unavailable`; the
+  UI says so explicitly rather than inventing content. Such a lesson offers no completion
+  button.
+- Some Coursera titles contain double spaces or non-breaking spaces. The importer collapses
+  them (`Case  Study` → `Case Study`), so a handful of titles differ by whitespace only; item
+  order, grouping and availability stay exact.
 
 ## Audio
 
@@ -21,11 +26,15 @@ These are deliberate scope boundaries or honest gaps, not hidden failures.
 
 ## Import heuristics
 
-- Lessons are matched to crawl outline entries by numeric prefix, with a position fallback.
+- Withheld outline entries are attached to their module and lesson by Coursera `module_id`,
+  `lesson_id` and online index, not by local directory number. Modules or lessons that were
+  withheld entirely (for example modules 2–4 of the RAG capstone) are reconstructed from
+  `skippedItems` metadata and appear with their real titles.
+- Lessons are matched to downloaded directories by numeric prefix with a position fallback.
   Unusual directory layouts can still group items differently; extra files are appended rather
-  than dropped. A future archive layout change would need an importer update.
-- A rescan never deletes the archive; it rewrites platform rows. Progress survives because
-  lessons carry a stable key.
+  than dropped.
+- A rescan rewrites platform rows and deletes outline entries Coursera no longer lists. The
+  archive is never modified. Progress survives because lessons carry a stable key.
 
 ## Deployment and security
 
