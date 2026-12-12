@@ -1,0 +1,23 @@
+# Keep the build context small and free of secrets/local data.
+.git
+**/node_modules
+**/__pycache__
+**/*.pyc
+**/*.pyo
+**/.pytest_cache
+**/.ruff_cache
+
+# Local app data, previous builds, marketing artifacts and working trees.
+offline_platform/backend/data
+offline_platform/frontend/dist
+offline_platform/frontend/test-results
+offline_platform/frontend/playwright-report
+offline_platform/frontend/e2e
+offline_platform/backend/tests
+offline_platform/docs
+live_investigation
+poc
+test
+example
+doc
+*.log

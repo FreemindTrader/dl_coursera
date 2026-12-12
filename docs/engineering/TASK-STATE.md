@@ -254,3 +254,25 @@ unauthorized.
 - The specialization has no Jellyfin artwork, so course cards use the monogram placeholder.
 - 57 items are locked for this account on Coursera; offline they are listed and labelled, not
   fabricated.
+
+## 2026-12-13 — Docker deployment to the NAS (new task)
+
+- Goal: run the platform as one Docker container on the Synology NAS at
+  `dgnas.pcguard.com` (`10.86.12.88`), with the course archive bind-mounted into the
+  container.
+- Probed: SSH 22 / SMB 445 / DSM 5000,5001 open; no Docker API exposed; SSH requires a
+  password (no key auth). Workstation has no local Docker.
+- App is already env-driven (`COURSERA_LIBRARY_ROOT`, `OFFLINE_PLATFORM_DATA`,
+  `COURSERA_MEDIA_ROOT`, `COURSERA_COOKIES_PATH`, `DL_COURSERA_PYTHON`,
+  `OFFLINE_PLATFORM_NO_AUTO_IMPORT`), `/api/health` exists — good fit for a single image.
+- Added (IMPLEMENTING, not yet built/run): `offline_platform/docker/Dockerfile`
+  (node:20 frontend build → python:3.12-slim runtime, serves
+  `frontend/dist`, installs dl_coursera from repo root),
+  `offline_platform/docker/docker-compose.yml` (port 8484→8000, volumes
+  `/volume1/docker/coursera-offline/library`→`/data/library`,
+  `/volume1/docker/coursera-offline/appdata`→`/data/app`),
+  `offline_platform/docker/.dockerignore`, `offline_platform/docker/README.md`
+  (deploy steps + robocopy transfer of `C:/Coursera/Archive` over SMB).
+- Blocked on: NAS SSH credentials (root/admin) to create directories, transfer the
+  source, build and run the container. Completion state: `NOT STARTED` for build/run
+  until commands actually execute on the NAS.
