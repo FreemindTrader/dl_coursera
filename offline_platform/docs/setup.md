@@ -4,7 +4,7 @@
 
 | Requirement | Version used | Purpose |
 |---|---|---|
-| Python | 3.12.14 (`C:\Users\tonyfreemind.SERVER2025\.conda\envs\00-Ian-AI\python.exe`) | Backend |
+| Python | 3.12.14 (`%USERPROFILE%\.conda\envs\00-Ian-AI\python.exe`) | Backend |
 | Node.js / npm | 24.18.0 / 12.0.1 | Frontend build, unit tests, Playwright |
 | Microsoft Edge | installed | Playwright channel (`msedge`); no browser download |
 | `dl_coursera` checkout | this repository | Downloader invoked by the download manager |
@@ -13,7 +13,7 @@
 Python packages for the backend are listed in `backend/requirements.txt`:
 
 ```powershell
-& "C:\Users\tonyfreemind.SERVER2025\.conda\envs\00-Ian-AI\python.exe" -m pip install -r backend\requirements.txt
+& "$env:USERPROFILE\.conda\envs\00-Ian-AI\python.exe" -m pip install -r backend\requirements.txt
 ```
 
 ## First run
@@ -51,7 +51,7 @@ Two terminals, with hot reload:
 ```powershell
 # terminal 1 — API on 8000
 cd offline_platform\backend
-& "C:\Users\tonyfreemind.SERVER2025\.conda\envs\00-Ian-AI\python.exe" -m uvicorn app.main:app --reload --port 8000
+& "$env:USERPROFILE\.conda\envs\00-Ian-AI\python.exe" -m uvicorn app.main:app --reload --port 8000
 
 # terminal 2 — Vite on 5173, proxying /api to 8000
 cd offline_platform\frontend

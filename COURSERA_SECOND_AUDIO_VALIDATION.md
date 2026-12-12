@@ -3,10 +3,10 @@
 Independent operational validation by WorkBuddy. No product source code was modified.
 
 - Date: 2026-12-11
-- Repository: `c:/Users/tonyfreemind.SERVER2025/CodeBuddy/20261210073835-dppeqcaj/dl_coursera`
+- Repository: `C:/work/dl_coursera`
 - Branch / commit tested: `master` @ `035ec12` (`Add reading narration download and SKYBOX playback support`)
 - Working tree during test: clean apart from three untracked sample media files created by the earlier investigation
-- Isolated test root: `c:/Users/tonyfreemind.SERVER2025/CodeBuddy/20261210073835-dppeqcaj/validation_second_lesson`
+- Isolated test root: `C:/work/validation_second_lesson`
 - Production download directories: not touched
 
 ## 1. Verdict

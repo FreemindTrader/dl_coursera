@@ -7,7 +7,7 @@ outputs, not estimates.
 
 | Item | Value |
 |---|---|
-| Python | 3.12.14, `C:\Users\tonyfreemind.SERVER2025\.conda\envs\00-Ian-AI\python.exe` |
+| Python | 3.12.14, `%USERPROFILE%\.conda\envs\00-Ian-AI\python.exe` |
 | Node / npm | 24.18.0 / 12.0.1 |
 | Playwright browser | Microsoft Edge (`msedge` channel) |
 | Real archive | `C:\Coursera\Archive` |
@@ -16,7 +16,7 @@ outputs, not estimates.
 
 ```powershell
 cd offline_platform\backend
-& "C:\Users\tonyfreemind.SERVER2025\.conda\envs\00-Ian-AI\python.exe" -m unittest discover -s tests -t .
+& "$env:USERPROFILE\.conda\envs\00-Ian-AI\python.exe" -m unittest discover -s tests -t .
 ```
 
 ```
@@ -73,7 +73,7 @@ Type-check and build both exit `0`.
 
 ```powershell
 cd offline_platform\frontend
-$env:OFFLINE_PLATFORM_PYTHON = "C:\Users\tonyfreemind.SERVER2025\.conda\envs\00-Ian-AI\python.exe"
+$env:OFFLINE_PLATFORM_PYTHON = "$env:USERPROFILE\.conda\envs\00-Ian-AI\python.exe"
 npx playwright test
 ```
 

@@ -3,7 +3,7 @@
 ```text
 Task: Add Coursera reading narration download, offline audio player, optional forced-alignment
       subtitles, SKYBOX-compatible MP4 packaging, CLI options, tests, docs and local commit
-Repository: C:/Users/tonyfreemind.SERVER2025/CodeBuddy/20261210073835-dppeqcaj/dl_coursera
+Repository: C:/work/dl_coursera
 Branch: master
 Commit: UNKNOWN (local commit is created after this report; hash is in the final completion report)
 Applicable SOP: SOP-000 v1.0, SOP-004 v1.0, SOP-005 v1.0, SOP-007 v1.0, SOP-009 v1.0, SOP-010 v1.0

@@ -10,7 +10,7 @@ It is based on the source tree, the CLI, the 102-test suite and a real archive u
 ## 1. Runtime and packaging
 
 - Python `>=3.10`; the working development interpreter is the conda environment
-  `C:\Users\tonyfreemind.SERVER2025\.conda\envs\00-Ian-AI` (Python 3.12.14), which already
+  `%USERPROFILE%\.conda\envs\00-Ian-AI` (Python 3.12.14), which already
   provides FastAPI, SQLAlchemy, uvicorn, httpx, BeautifulSoup, requests and lxml.
 - `pyproject.toml` installs the `dl_coursera` console script from `dl_coursera_run:main`.
 - The downloader itself is usable without installation: `python dl_coursera_run.py`.
