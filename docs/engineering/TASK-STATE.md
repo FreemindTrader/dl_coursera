@@ -662,3 +662,25 @@ State: `TEST VERIFIED`; NAS redeploy in progress. Commits: dl_coursera `e7bbecd`
 - Evidence: backend 106 tests OK (new `test_resume_requeues_only_in_flight_jobs`) via
   the documented isolated `uv run` command. NAS rebuild + verification to be recorded
   after completion.
+
+## 2026-12-14 — Fix: downloader subprocess failed with ModuleNotFoundError in the image
+
+State: `INTEGRATION VERIFIED`. Commits: dl_coursera `428d988`, coursera-offline-platform
+`c6c5518`, both pushed; NAS rebuilt and verified live.
+
+- Symptom: after the download-job resume fix, every resumed job failed immediately with
+  `ModuleNotFoundError: No module named 'requests'` (`dl_coursera_run.py` line 16).
+- Root cause: `offline_platform/docker/Dockerfile` installed the dl_coursera package
+  with `pip install --no-deps /app`, and the backend requirements do not cover the
+  downloader's dependencies (requests, tqdm, Jinja2). Downloads had worked earlier only
+  because dependencies had been pip-installed manually inside a previous container;
+  the recreate wiped that.
+- Fix: Dockerfile now runs `pip install /app` so the package installs with its declared
+  dependencies from pyproject.toml.
+- Also: two duplicate jobs for the same slugs (7/11 google-advanced-data-analytics,
+  5/10 google-it-automation) ran concurrently against one output directory; jobs 10 and
+  11 were cancelled via the API, keeping the originals.
+- Evidence (live on the NAS): container `Up (healthy)`, `/api/health` ok (48 courses /
+  2488 lessons), `requests/tqdm/jinja2` importable in the image, and all 9 remaining
+  jobs `running` with increasing tqdm progress (e.g. job 9 microsoft-365-copilot at
+  92% crawling; log tail active). Backend suite: 106 tests OK earlier in this task.
