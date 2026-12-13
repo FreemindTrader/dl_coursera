@@ -1,6 +1,6 @@
 # Coursera Offline Platform on the NAS (dgnas.pcguard.com / 10.86.12.88)
 #
-#   cd /volume1/docker/coursera-offline/src   (clone of this repository)
+#   cd /volume1/docker/00-Docker/coursera-offline/src   (clone of this repository)
 #   docker compose -f offline_platform/docker/docker-compose.yml up -d --build
 #
 # Web UI: http://dgnas.pcguard.com:8484   (LAN only)
@@ -25,9 +25,9 @@ services:
       DL_COURSERA_PYTHON: /usr/local/bin/python
     volumes:
       # Course archive (Archive/, Jellyfin/ media) — persistent NAS storage.
-      - /volume1/docker/coursera-offline/library:/data/library
+      - /volume1/docker/00-Docker/coursera-offline/library:/data/library
       # SQLite database, settings, logs — persistent NAS storage.
-      - /volume1/docker/coursera-offline/appdata:/data/app
+      - /volume1/docker/00-Docker/coursera-offline/appdata:/data/app
     healthcheck:
       test: ["CMD", "python", "-c", "import httpx,sys; sys.exit(0 if httpx.get('http://127.0.0.1:8000/api/health').status_code == 200 else 1)"]
       interval: 30s
