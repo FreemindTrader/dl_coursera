@@ -49,3 +49,12 @@ Repository: `FreemindTrader/dl_coursera` · Branch: `feature/jellyfin-nfo-and-ib
 | 13 asset downloads failed with `OSError: [Errno 22] Invalid argument` | Resolved in `8b784ab` | Leaf names were 457–461 chars; Windows allows 255 per component. `safe_component()` now shortens long names with a stable hash, `.filename-map.json` records old -> new, and completed non-empty files are skipped on re-runs. |
 | Stored HTML referenced an older signed asset basename | Resolved in `8b784ab` | Coursera's HTML used a different basename from the crawl asset list although both shared expiry/HMAC. `_rewrite_asset_references()` now matches that suffix and repoints refs to the shortened saved file; 13 archive HTML files were repaired in place. |
 | Two BigQuery review supplements reported `PARTIAL` despite present assets | Resolved in `8b784ab` | The auditor checked only original long names and ignored `.filename-map.json`. `_has_asset()` now resolves mapped names, including percent-encoded variants. Final live audit: 0 `PARTIAL`, 0 `MISSING` over 9 course reports. |
+
+## 2026-12-13 — Coursera DL GUI evaluation findings
+
+| Issue | Status | Evidence / action |
+| --- | --- | --- |
+| Reusing upstream GPLv3 source in our MIT project | Open — legal review required | `courseradl/coursera-dl-gui` commit `6392631` is GPL-3.0 (`external/coursera-dl-gui/LICENSE:1-6`); our `LICENSE.txt:1-12` is MIT. A sidecar boundary alone does not settle combined-work obligations. Adopt ideas only until owner/legal review, or relicense/distribute deliberately. |
+| Upstream README overstates media support | Open — evaluation finding | PDF slides, VTT and multilingual subtitles are `DOCUMENTED-ONLY` (`external/coursera-dl-gui/README.md:61-63`); source implements English SRT only (`src-tauri/src/downloader.rs:416-432`) and raw supplement HTML (`437-465`). |
+| Upstream cannot reconstruct an offline learner from its archive | Open — architectural finding | Hierarchy is flattened into folder paths (`src-tauri/src/downloader.rs:285-353`, `399-449`); no player, progress DB or persisted item semantics. See `docs/engineering/coursera-offline-recommendation.md`. |
+| Native desktop packaging remains absent from our platform | Open — product decision | Our launcher binds loopback and Docker deployment is blocked on NAS credentials; Tauri packaging is optional future work, not required for the offline learner. |

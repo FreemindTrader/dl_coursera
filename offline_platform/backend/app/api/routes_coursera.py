@@ -1,0 +1,71 @@
+"""Coursera account, enrollment discovery and slug inspection endpoints.
+
+Cookie contents are never logged or returned; only the configured file path is exposed.
+"""
+from __future__ import annotations
+
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from ..database import get_db
+from ..models import Course
+from ..schemas import (
+    CourseraCookiesIn,
+    CourseraEnrolledOut,
+    CourseraInspectIn,
+    CourseraInspectOut,
+    CourseraSessionOut,
+)
+from ..services import coursera_api as service
+from ..services.settings import get_settings
+
+router = APIRouter(prefix='/api/coursera', tags=['coursera'])
+
+
+@router.get('/session', response_model=CourseraSessionOut)
+def session_status(db: Session = Depends(get_db)) -> CourseraSessionOut:
+    return CourseraSessionOut(**service.session_status(get_settings(db)))
+
+
+@router.post('/cookies', response_model=CourseraSessionOut)
+def import_cookies(payload: CourseraCookiesIn, db: Session = Depends(get_db)) -> CourseraSessionOut:
+    settings = get_settings(db)
+    try:
+        service.save_cookie_text(service.cookies_path_for(settings), payload.content)
+    except service.CourseraApiError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    service.invalidate_enrolled_cache()
+    return CourseraSessionOut(**service.session_status(settings))
+
+
+@router.get('/enrolled', response_model=CourseraEnrolledOut)
+def enrolled(q: str = '', db: Session = Depends(get_db)) -> CourseraEnrolledOut:
+    settings = get_settings(db)
+    try:
+        courses = service.fetch_enrolled(service.cookies_path_for(settings))
+    except service.CourseraAuthError as exc:
+        return CourseraEnrolledOut(authenticated=False, error=str(exc))
+    except service.CourseraApiError as exc:
+        return CourseraEnrolledOut(authenticated=False, error=str(exc))
+
+    library_slugs = set(db.scalars(select(Course.slug)).all())
+    query = (q or '').strip().lower()
+    result = []
+    for course in courses:
+        course = dict(course)
+        course['in_library'] = course['slug'] in library_slugs
+        if query and query not in course['title'].lower() and query not in course['slug']:
+            continue
+        result.append(course)
+    return CourseraEnrolledOut(authenticated=True, courses=result)
+
+
+@router.post('/inspect', response_model=CourseraInspectOut)
+def inspect(payload: CourseraInspectIn, db: Session = Depends(get_db)) -> CourseraInspectOut:
+    settings = get_settings(db)
+    try:
+        result = service.inspect_slug(service.cookies_path_for(settings), payload.slug)
+    except service.CourseraApiError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    return CourseraInspectOut(**result)

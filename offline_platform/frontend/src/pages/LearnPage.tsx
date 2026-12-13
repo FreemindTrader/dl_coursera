@@ -59,11 +59,16 @@ export function LearnPage() {
 
   useEffect(() => {
     if (!course.data || activeLesson || lessons.length === 0) return;
-    const fallback = course.data.last_lesson_id
+    const last = course.data.last_lesson_id
       ? lessons.find((lesson) => lesson.id === course.data?.last_lesson_id)
       : undefined;
+    // Continue learning: prefer the next incomplete lesson when the last active
+    // lesson is already completed, so reopening never lands on a finished lesson.
+    let target = last?.progress.completed
+      ? lessons.find((lesson) => lesson.available && !lesson.progress.completed)
+      : last;
     const first = lessons.find((lesson) => lesson.available) ?? lessons[0];
-    const target = fallback ?? first;
+    target = target ?? first;
     navigate(`/courses/${courseId}/learn/${target.id}`, { replace: true });
   }, [activeLesson, course.data, courseId, lessons, navigate]);
 

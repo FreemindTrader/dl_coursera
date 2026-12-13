@@ -339,3 +339,94 @@ for the code fixes. Archive repair was applied in place; no re-download was need
 - Empty Coursera item titles still produce labels such as `01@.mp4`; the files contain
   real data, but importer/UI naming is a separate open issue.
 - NAS deployment remains blocked on SSH/admin credentials. Push is not authorized.
+
+## 2026-12-13 — Coursera DL GUI architectural evaluation
+
+Repository: `FreemindTrader/dl_coursera` · Branch: `feature/offline-learning-platform`
+· HEAD: `a8ae47e` · Upstream: `courseradl/coursera-dl-gui` clone at
+`external/coursera-dl-gui`, commit `6392631cea821ce310f032993c1051bcd496eb23`.
+
+### Objective and completion state
+
+Investigate whether the GPLv3 Tauri/React/Rust downloader can become a better foundation
+for our offline Coursera learning platform, compare it with our implementation, and
+recommend one architecture. Investigation only; no implementation was changed.
+
+Completion state: `TEST VERIFIED` in the investigation-only sense of
+`Standards/Task-Completion-Report.md` — source evidence was verified directly and no
+build/application test was applicable. Reports are created but uncommitted.
+
+### Deliverables
+
+- `docs/engineering/coursera-dl-gui-architecture-analysis.md`
+- `docs/engineering/coursera-dl-gui-feature-comparison.md`
+- `docs/engineering/coursera-offline-architecture-options.md`
+- `docs/engineering/coursera-offline-recommendation.md`
+
+### Evidence and conclusion
+
+- Upstream fetches module/lesson/item hierarchy from
+  `/api/onDemandCourseMaterials.v2` (`external/coursera-dl-gui/src-tauri/src/downloader.rs:285-291`)
+  but flattens it into `relative_path` strings; `CourseManifest` stores only flat tasks
+  (`downloader.rs:10-41`), and the active manifest is excluded from Zustand persistence
+  (`src/store/useAppStore.ts:289-303`).
+- Upstream GUI has no course homepage, syllabus, module/lesson navigation, video/audio/
+  reading viewer, subtitle synchronization, local progress or completion model
+  (`src/components/Layout.tsx:57-79`; source-wide absence of player elements).
+- Its downloader covers lecture MP4, English SRT and raw supplement HTML only
+  (`downloader.rs:333`, `369-465`); PDF/VTT/multilingual claims in upstream README are
+  documented-only. No timeout, retry, WhisperX or Jellyfin implementation was found.
+- Our platform already implements the learner loop: `offline_platform/backend/app/models.py:29-181`,
+  `offline_platform/frontend/src/pages/{LibraryPage,CoursePage,LearnPage}.tsx`,
+  `offline_platform/frontend/src/components/players.tsx:61-306`, plus WhisperX and
+  Jellyfin pipelines in `dl_coursera/reading_audio.py:404-674` and
+  `dl_coursera/media_export/jellyfin.py:14-219`.
+- Recommendation: **Option B — continue our platform**; adopt upstream ideas (native
+  login UX, per-file progress, pacing controls, optional packaging) without copying
+  GPLv3 source. Option C is deferred unless native desktop installability becomes a
+  requirement. Option A would rebuild 27–46 weeks of already working functionality.
+
+### Scope and limits
+
+- Static source inspection only; upstream was not launched or authenticated.
+- No legal opinion: GPLv3 vs our MIT license is flagged for owner/legal review.
+- Roadmap in `coursera-offline-recommendation.md` is explicitly not authorized for
+  implementation. Push/deploy remain unauthorized.
+
+## 2026-12-13 — Downloader workspace implementation (feature/coursera-dl-gui-downloader)
+
+State: INTEGRATION VERIFIED (backend + frontend tests and build pass; live UI verified on 127.0.0.1:8901 with a seeded demo database).
+
+### Implemented
+
+- Backend: `offline_platform/backend/app/services/coursera_api.py` (cookie parsing/import,
+  session check, enrolled courses, slug inspection) and
+  `offline_platform/backend/app/api/routes_coursera.py` (`/api/coursera/session|cookies|
+  enrolled|inspect`); registered in `main.py`. Cookie contents never logged or returned.
+- Frontend: `MyCoursesPage` unified dashboard (states A–E: Download → Downloading (real job
+  progress, blue) → Preparing course → Start Learning (0%) → Continue Learning (XX%) →
+  Review Course (100%)), `SlugDownloadPage` (slug/URL inspect, specialization selection),
+  Settings "Coursera account" card with cookie import, dark/light theme with persisted toggle,
+  workspace nav in `AppShell`. `LearnPage` resume now prefers the next incomplete lesson when
+  the last active lesson is completed.
+- Pure state logic in `src/lib/courseStates.ts` (unit-tested); no new progress store; no DB
+  schema change; existing downloader/importer/player/progress systems reused.
+
+### Evidence
+
+- Backend: `python -m unittest discover -s tests` → 83 tests OK (16 new in
+  `tests/test_coursera_api.py`), interpreter `.conda/envs/00-Ian-AI/python.exe`.
+- Frontend: `npm test` → 22 passed (10 new in `src/lib/courseStates.test.ts`); `npm run build`
+  (tsc + vite) OK.
+- Live UI verification with screenshots: dashboard states, Continue Learning resuming the last
+  active lesson via the existing player, theme toggle both ways, cookie import writing the
+  configured file and live session verification reaching coursera.org (fake token correctly
+  rejected), slug DL page render.
+
+### Details
+
+- Full report: `docs/engineering/downloader-workspace-implementation.md`.
+- Not done: Playwright E2E for the new page (needs full app + real archive fixture);
+  upstream-style resolution/concurrency/delay settings (CLI does not support them and
+  downloader internals are off-limits without authorization).
+- Push/deploy remain unauthorized.

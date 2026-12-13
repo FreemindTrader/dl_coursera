@@ -216,3 +216,63 @@ export function cancelDownload(id: number): Promise<DownloadJob> {
 export function retryDownload(id: number): Promise<DownloadJob> {
   return apiSend(`/api/downloads/${id}/retry`, 'POST');
 }
+
+export type CourseraSession = {
+  cookies_path: string;
+  cookies_exists: boolean;
+  authenticated: boolean;
+  user_id: string | null;
+  error: string | null;
+};
+
+export type EnrolledCourse = {
+  id: string;
+  slug: string;
+  title: string;
+  description: string;
+  photo_url: string | null;
+  partner_name: string | null;
+  in_library: boolean;
+};
+
+export type EnrolledCourses = {
+  authenticated: boolean;
+  error: string | null;
+  courses: EnrolledCourse[];
+};
+
+export type CourseraCourse = {
+  id: string;
+  slug: string;
+  title: string;
+  description: string;
+  photo_url: string | null;
+  partner_name: string | null;
+};
+
+export type Inspection = {
+  type: 'course' | 'specialization' | 'unknown';
+  slug: string;
+  title: string | null;
+  description: string | null;
+  photo_url: string | null;
+  partner_name: string | null;
+  courses: CourseraCourse[];
+};
+
+export function fetchCourseraSession(): Promise<CourseraSession> {
+  return apiGet('/api/coursera/session');
+}
+
+export function importCourseraCookies(content: string): Promise<CourseraSession> {
+  return apiSend('/api/coursera/cookies', 'POST', { content });
+}
+
+export function fetchEnrolledCourses(q = ''): Promise<EnrolledCourses> {
+  const suffix = q.trim() ? `?q=${encodeURIComponent(q.trim())}` : '';
+  return apiGet(`/api/coursera/enrolled${suffix}`);
+}
+
+export function inspectSlug(slug: string): Promise<Inspection> {
+  return apiSend('/api/coursera/inspect', 'POST', { slug });
+}

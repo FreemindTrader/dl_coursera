@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
-import { fetchSettings, rescanLibrary, saveSettings, type Settings } from '../api';
+import { fetchCourseraSession, fetchSettings, importCourseraCookies, rescanLibrary, saveSettings, type CourseraSession, type Settings } from '../api';
 import { ErrorPanel, Spinner } from '../components/ui';
 
 type Editable = Pick<
@@ -18,7 +18,9 @@ type Editable = Pick<
 export function SettingsPage() {
   const queryClient = useQueryClient();
   const settings = useQuery({ queryKey: ['settings'], queryFn: fetchSettings });
+  const session = useQuery({ queryKey: ['coursera', 'session'], queryFn: fetchCourseraSession });
   const [form, setForm] = useState<Editable | null>(null);
+  const [cookieText, setCookieText] = useState('');
 
   useEffect(() => {
     if (settings.data) {
@@ -41,6 +43,15 @@ export function SettingsPage() {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['courses'] });
       void queryClient.invalidateQueries({ queryKey: ['health'] });
+    },
+  });
+
+  const importCookies = useMutation({
+    mutationFn: (content: string) => importCourseraCookies(content),
+    onSuccess: (data: CourseraSession) => {
+      setCookieText('');
+      queryClient.setQueryData(['coursera', 'session'], data);
+      void queryClient.invalidateQueries({ queryKey: ['coursera', 'enrolled'] });
     },
   });
 
@@ -136,6 +147,47 @@ export function SettingsPage() {
         ) : null}
         {rescan.isError ? <ErrorPanel error={rescan.error} /> : null}
       </form>
+
+      <section className="card mt-6 space-y-4 p-5">
+        <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">Coursera account</h2>
+        {session.data ? (
+          <p className={`text-sm ${session.data.authenticated ? 'text-emerald-700' : 'text-amber-700'}`}>
+            {session.data.authenticated
+              ? `Connected as Coursera user ${session.data.user_id}.`
+              : (session.data.error ?? 'Not connected.')}
+          </p>
+        ) : (
+          <Spinner label="Checking session…" />
+        )}
+        <div>
+          <label className="block text-sm font-medium text-slate-700" htmlFor="cookie-import">
+            Import cookies
+          </label>
+          <textarea
+            id="cookie-import"
+            value={cookieText}
+            onChange={(event) => setCookieText(event.target.value)}
+            rows={4}
+            placeholder="Paste the Netscape cookies file contents or the document.cookie header containing CAUTH."
+            className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-xs focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-100"
+          />
+          <p className="mt-1 text-xs text-slate-500">
+            Saved to the cookies file path above. The contents are never displayed or logged after import.
+          </p>
+        </div>
+        <button
+          className="btn-primary"
+          type="button"
+          disabled={!cookieText.trim() || importCookies.isPending}
+          onClick={() => importCookies.mutate(cookieText)}
+        >
+          {importCookies.isPending ? 'Validating…' : 'Import cookies and verify session'}
+        </button>
+        {importCookies.isError ? <ErrorPanel error={importCookies.error} /> : null}
+        {importCookies.isSuccess ? (
+          <p className="text-xs text-emerald-700">Cookies imported and session verified.</p>
+        ) : null}
+      </section>
     </div>
   );
 }
