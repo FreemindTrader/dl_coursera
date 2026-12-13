@@ -552,3 +552,29 @@ executed from the workstation over the LAN.
 `http://10.86.12.88:8484` (LAN only). `dgnas.pcguard.com` resolves to a public IPv6 AAAA
 that is not reachable from the LAN path; use the LAN IP until a LAN DNS record exists.
 
+
+## 2026-12-13 — coursera-offline-platform README redesign (publish repo)
+
+State: `BUILD VERIFIED` — publish repo `FreemindTrader/coursera-offline-platform`, branch
+`main`, commits `3d64d26` (platform sync) and `95847b8` (README redesign), pushed.
+
+- The publish repo was 5 commits behind the working branch; the platform code
+  (`offline_platform/`, `dl_coursera/`, Docker setup) was synced and its suites re-run
+  there: backend 103 tests OK, downloader 104 tests OK (skipped 2), frontend 22 tests OK,
+  `npm run build` clean.
+- 7 fresh screenshots captured with Playwright (1440×900 @2x) from the running app
+  (127.0.0.1:8000): unified-dashboard, my-courses, course-download, active-downloads,
+  offline-learning, reading-and-subtitles, settings — account ID redacted; stored in
+  `docs/screenshots/`.
+- README completely rewritten: unified Discover→Download→Organize→Learn→Resume story,
+  hero screenshot, feature groups, 6-step How It Works, Docker quick start (real port
+  8484→8000, 0.0.0.0 binding, volume override example, LAN placeholder URL), Mermaid
+  architecture diagram, supported-content matrix, requirements, configuration, updating,
+  troubleshooting, legal note, MIT license.
+- Credits classified: Based On = FLZ101/dl_coursera (MIT, fengleizZZ); Inspired By =
+  Joonas12334/coursera-dl-plex-importer (no license file, no code reused),
+  courseradl/coursera-dl-gui (GPL-3.0, Mubashar Hussain — UI concepts only),
+  coursera-dl/coursera-dl (LGPL-3.0, verified from its LICENSE); Built With and Special
+  Thanks sections added. AI-built narrative and TikTok demo link preserved.
+- Open licensing question: `LICENSE.txt` in the publish repo still carries the MIT
+  template placeholders ("Copyright (c) [year] [fullname]") — owner should fill them.
