@@ -44,3 +44,23 @@ Idea-level reuse only; no upstream source is copied.
   remote revocation is not attempted, matching upstream).
 - Difference from upstream: we keep the browser profile between logins (faster re-login), and
   delete it on logout/account switch; upstream uses incognito + clears storage after success.
+
+## Addendum (live finding, 2026-12-13)
+
+During live verification a Coursera behavior was confirmed that the upstream GUI avoids by
+accident: **Coursera rotates the CAUTH cookie inside an active browser profile.** A cookie copy
+captured at login validated successfully for ~2 minutes, then started returning HTTP 403 —
+while the persistent Edge profile still held a valid session (verified in-profile: HTTP 200,
+user id returned; profile CAUTH hash differed from the saved copy).
+
+Consequences and mitigation implemented in `auth_manager.py`:
+
+- The persistent login profile is treated as the canonical session source.
+- `sync_session_from_profile` opens the profile headlessly (guarded by a dedicated lock and
+  skipped while an interactive login owns the profile) and refreshes the downloader cookie file
+  whenever its CAUTH differs from the profile's.
+- `stored_session_status(validate=True)` syncs before validating; `validate_for_download` (used
+  before every download job) inherits this, so downloads always run with the live session.
+- Validation results are cached keyed by cookie-file signature (path + mtime), and any cookie
+  write (login or manual import) clears the cached verdict — fixing the stale
+  "session invalid" report after a successful re-login.

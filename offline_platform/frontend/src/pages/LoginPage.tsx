@@ -17,7 +17,9 @@ export function LoginPage() {
 
   const auth = useQuery<AuthStatus>({
     queryKey: ['auth'],
-    queryFn: () => fetchAuthStatus(false),
+    // Validating mode: the backend serves cached verdicts (invalidated whenever the cookie
+    // file changes), so this reflects the real connection state and redirects on success.
+    queryFn: () => fetchAuthStatus(true),
   });
 
   const login = useMutation({

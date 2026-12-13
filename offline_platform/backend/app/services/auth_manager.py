@@ -41,7 +41,9 @@ _login: dict = {
     'cancel_requested': False,
 }
 _browser_thread: threading.Thread | None = None
-_status_cache: dict = {'validated_at': 0.0, 'status': None}
+# Cached validation result, keyed by the cookie file signature (path + mtime) so that any new
+# login or manual cookie import invalidates the previous verdict automatically.
+_status_cache: dict = {'signature': None, 'validated_at': 0.0, 'status': None}
 
 from . import coursera_api  # noqa: E402  (after module docstring/state for clarity)
 
@@ -70,6 +72,31 @@ def _utcnow() -> dt.datetime:
     return dt.datetime.now(dt.timezone.utc)
 
 
+def _cookie_signature(cookies_path: str) -> tuple:
+    path = Path(cookies_path).expanduser()
+    try:
+        stat = path.stat()
+        return (str(path), stat.st_mtime_ns)
+    except OSError:
+        return (str(path), None)
+
+
+def clear_status_cache() -> None:
+    with _lock:
+        _status_cache.clear()
+        _status_cache.update({'signature': None, 'validated_at': 0.0, 'status': None})
+
+
+def _prime_status_cache(cookies_path: str, user_id: str | None) -> None:
+    with _lock:
+        _status_cache.update({
+            'signature': _cookie_signature(cookies_path),
+            'validated_at': time.monotonic(),
+            'status': {'cookies_path': cookies_path, 'authenticated': True,
+                       'user_id': user_id, 'error': None},
+        })
+
+
 def write_netscape_cookies(cookies_path: str, cookies: list[dict]) -> None:
     """Write Playwright cookie dicts as a Netscape cookies.txt file (atomically).
 
@@ -91,6 +118,8 @@ def write_netscape_cookies(cookies_path: str, cookies: list[dict]) -> None:
         lines.append('\t'.join([domain, include_sub, path, secure, expiry, name, value]))
     from .coursera_api import save_cookie_text
 
+    # A new cookie file must invalidate any previously cached validation verdict.
+    clear_status_cache()
     save_cookie_text(cookies_path, '\n'.join(lines) + '\n')
 
 
@@ -242,6 +271,7 @@ def _run_login(data_dir: Path, cookies_path: str) -> None:
             write_netscape_cookies(cookies_path, all_cookies)
             session = coursera_api.check_session(cookies_path)
             _write_metadata(data_dir, cookies_path, session.get('user_id'), all_cookies)
+            _prime_status_cache(cookies_path, session.get('user_id'))
             _set_phase('success')
     except coursera_api.CourseraAuthError as exc:
         _set_phase('failed', str(exc))
@@ -280,9 +310,57 @@ def delete_session(data_dir: Path, cookies_path: str) -> None:
     profile = browser_profile_dir(data_dir)
     if profile.exists():
         shutil.rmtree(profile, ignore_errors=True)
-    with _lock:
-        _status_cache.clear()
-        _status_cache.update({'validated_at': 0.0, 'status': None})
+    clear_status_cache()
+
+
+_sync_lock = threading.Lock()
+
+
+def sync_session_from_profile(data_dir: Path, cookies_path: str) -> bool:
+    """Refresh the stored cookie file from the persistent login profile.
+
+    Coursera rotates the CAUTH cookie inside the login browser profile, so a copy captured at
+    login time can go stale while the profile session is still valid. This opens the profile
+    headlessly, exports its current Coursera cookies to the downloader's cookie file, and
+    reports whether the file changed. Returns False when there is no profile, no session, or
+    nothing changed.
+    """
+    profile = browser_profile_dir(data_dir)
+    if not profile.exists():
+        return False
+    if login_status()['login_in_progress']:
+        return False  # an interactive login owns the profile right now
+    with _sync_lock:
+        try:
+            from playwright.sync_api import sync_playwright
+
+            with sync_playwright() as playwright:
+                launch_kwargs = {'user_data_dir': str(profile), 'headless': True}
+                try:
+                    context = (
+                        playwright.chromium.launch_persistent_context(channel=LOGIN_BROWSER_CHANNEL, **launch_kwargs)
+                        if LOGIN_BROWSER_CHANNEL
+                        else playwright.chromium.launch_persistent_context(**launch_kwargs)
+                    )
+                except Exception:
+                    context = playwright.chromium.launch_persistent_context(**launch_kwargs)
+                try:
+                    all_cookies = [cookie for cookie in context.cookies() if _is_coursera_cookie(cookie)]
+                finally:
+                    context.close()
+        except Exception:
+            return False
+        if not any(cookie.get('name') == 'CAUTH' for cookie in all_cookies):
+            return False
+        try:
+            current = coursera_api.load_cookies(cookies_path)
+        except coursera_api.CourseraApiError:
+            current = {}
+        new_cauth = next(cookie['value'] for cookie in all_cookies if cookie['name'] == 'CAUTH')
+        if current.get('CAUTH') == new_cauth:
+            return False
+        write_netscape_cookies(cookies_path, all_cookies)
+        return True
 
 
 def stored_session_status(settings: dict[str, str], data_dir: Path, validate: bool = True) -> dict:
@@ -312,12 +390,13 @@ def stored_session_status(settings: dict[str, str], data_dir: Path, validate: bo
         return status
 
     now = time.monotonic()
+    signature = _cookie_signature(cookies_path)
     cached = _status_cache['status']
     cache_fresh = (
         validate is False
         or (
             cached is not None
-            and cached.get('cookies_path') == cookies_path
+            and _status_cache['signature'] == signature
             and now - _status_cache['validated_at'] < SESSION_STATUS_TTL_SECONDS
         )
     )
@@ -328,6 +407,11 @@ def stored_session_status(settings: dict[str, str], data_dir: Path, validate: bo
         return status
 
     try:
+        # Coursera rotates CAUTH inside the login profile; re-sync the cookie file from the
+        # profile before validating so the check (and the downloader) use the live session.
+        if sync_session_from_profile(data_dir, cookies_path):
+            status['cookies_exists'] = True
+            signature = _cookie_signature(cookies_path)
         result = coursera_api.check_session(cookies_path)
         status['authenticated'] = True
         status['user_id'] = result.get('user_id')
@@ -335,6 +419,7 @@ def stored_session_status(settings: dict[str, str], data_dir: Path, validate: bo
         status.pop('error', None)
         with _lock:
             _status_cache.update({
+                'signature': signature,
                 'validated_at': now,
                 'status': {'cookies_path': cookies_path, 'authenticated': True,
                            'user_id': result.get('user_id'), 'error': None},
@@ -355,6 +440,7 @@ def stored_session_status(settings: dict[str, str], data_dir: Path, validate: bo
         status['error'] = str(exc)
         with _lock:
             _status_cache.update({
+                'signature': signature,
                 'validated_at': now,
                 'status': {'cookies_path': cookies_path, 'authenticated': False,
                            'user_id': None, 'error': str(exc)},

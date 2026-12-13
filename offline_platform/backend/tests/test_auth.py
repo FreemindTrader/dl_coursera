@@ -61,8 +61,7 @@ class SessionStorageTests(unittest.TestCase):
     def setUp(self):
         self.data_dir = Path(tempfile.mkdtemp(prefix='auth-store-'))
         self.path = self.data_dir / 'cookies.txt'
-        with auth_manager._lock:
-            auth_manager._status_cache.update({'validated_at': 0.0, 'status': None})
+        auth_manager.clear_status_cache()
 
     def test_status_without_cookies_file(self):
         settings = {'cookies_path': str(self.path)}
@@ -92,6 +91,56 @@ class SessionStorageTests(unittest.TestCase):
             status = auth_manager.stored_session_status(settings, self.data_dir, validate=True)
         self.assertFalse(status['authenticated'])
         self.assertIn('expired', status['error'])
+
+    def test_cache_invalidated_when_cookie_file_changes(self):
+        # Regression: a successful re-login must invalidate the cached "expired" verdict.
+        self.path.write_text('CAUTH=old', encoding='utf-8')
+        settings = {'cookies_path': str(self.path)}
+        with mock.patch.object(
+            coursera_api, 'check_session',
+            side_effect=coursera_api.CourseraAuthError('session cookie is invalid or expired'),
+        ):
+            stale = auth_manager.stored_session_status(settings, self.data_dir, validate=True)
+        self.assertFalse(stale['authenticated'])
+
+        # A new login writes a fresh cookie file (different mtime) and primes the cache.
+        auth_manager.write_netscape_cookies(str(self.path), [cookie('CAUTH', 'new')])
+        auth_manager._prime_status_cache(str(self.path), 'u-new')
+        fresh = auth_manager.stored_session_status(settings, self.data_dir, validate=True)
+        self.assertTrue(fresh['authenticated'])
+        self.assertEqual(fresh['user_id'], 'u-new')
+
+    def test_writing_cookies_clears_cache_even_without_priming(self):
+        self.path.write_text('CAUTH=old', encoding='utf-8')
+        settings = {'cookies_path': str(self.path)}
+        with mock.patch.object(
+            coursera_api, 'check_session',
+            side_effect=coursera_api.CourseraAuthError('session cookie is invalid or expired'),
+        ):
+            auth_manager.stored_session_status(settings, self.data_dir, validate=True)
+
+        auth_manager.write_netscape_cookies(str(self.path), [cookie('CAUTH', 'new')])
+        with mock.patch.object(
+            coursera_api, 'check_session', return_value={'authenticated': True, 'user_id': 'u2'},
+        ) as checker:
+            fresh = auth_manager.stored_session_status(settings, self.data_dir, validate=True)
+        self.assertTrue(fresh['authenticated'])
+        checker.assert_called_once()  # the stale verdict was not reused
+
+    def test_sync_skipped_when_profile_missing(self):
+        self.assertFalse(auth_manager.sync_session_from_profile(self.data_dir, str(self.path)))
+
+    def test_status_syncs_profile_before_validating(self):
+        self.path.write_text('CAUTH=x', encoding='utf-8')
+        settings = {'cookies_path': str(self.path)}
+        with mock.patch.object(
+            auth_manager, 'sync_session_from_profile', return_value=False,
+        ) as sync_mock, mock.patch.object(
+            coursera_api, 'check_session', return_value={'authenticated': True, 'user_id': 'u1'},
+        ):
+            status = auth_manager.stored_session_status(settings, self.data_dir, validate=True)
+        sync_mock.assert_called_once_with(self.data_dir, str(self.path))
+        self.assertTrue(status['authenticated'])
 
     def test_validate_for_download_raises_when_not_authenticated(self):
         settings = {'cookies_path': str(self.path)}
