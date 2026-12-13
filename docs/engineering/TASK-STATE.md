@@ -684,3 +684,30 @@ State: `INTEGRATION VERIFIED`. Commits: dl_coursera `428d988`, coursera-offline-
   2488 lessons), `requests/tqdm/jinja2` importable in the image, and all 9 remaining
   jobs `running` with increasing tqdm progress (e.g. job 9 microsoft-365-copilot at
   92% crawling; log tail active). Backend suite: 106 tests OK earlier in this task.
+
+## 2026-12-14 — Fix: dashboard hotlinked Coursera's CDN for cover images
+
+State: `INTEGRATION VERIFIED`. Commits: dl_coursera `b949194` + `2083bb4`, publish
+`371409d` + `afb695e`, both pushed; NAS rebuilt and verified live.
+
+- Request: cache specialization/course poster images on the server instead of pointing
+  the browser at Coursera's CDN (very slow with 100+ cards); remote links only for
+  courses not yet downloaded.
+- Existing state: downloaded courses already served local artwork via
+  `/api/artwork/{id}`; enrolled-online courses/programs hotlinked Coursera URLs
+  (`photo_url` / `/api/coursera/photo` 302 redirect).
+- Fix: new `GET /api/coursera/poster/{slug}?type=course|program` in
+  `app/api/routes_coursera.py` downloads the public cover once (no cookies), stores it
+  in `DATA_DIR/posters/{slug}.jpg` (persisted in appdata), and serves it locally with
+  `Cache-Control: public, max-age=604800`. Negative results are remembered for 5 min so
+  missing covers don't hammer Coursera. The client never receives a Coursera URL.
+- Frontend: DashboardCard Thumb (online cards), OnlineProgramCard, ProgramCard/ProgramPage
+  fallbacks and SlugDownloadPage now use the poster endpoint; `courseStates.ts` sets
+  `photo_url` only for downloaded courses (local artwork). No CDN hotlink remains.
+- Build infrastructure: removed the `# syntax=docker/dockerfile:1` directive — it made
+  BuildKit fetch an external frontend image from docker.io before every build, which
+  failed with NAS DNS timeouts to auth.docker.io. All Dockerfile features are built-in.
+- Evidence: backend 111 tests OK (5 new poster tests), frontend 22 tests OK, build clean.
+  Live: first poster fetch 10.6 s (Coursera CDN, 515 KB), repeat fetch 0.006 s from disk;
+  `appdata/posters/` holds the cached images; container `Up (healthy)`; download jobs
+  auto-resumed after the rebuild (12 jobs running, one completed at 100%).
