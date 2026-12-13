@@ -55,10 +55,18 @@ def import_cookies(payload: CourseraCookiesIn, db: Session = Depends(get_db)) ->
 
 
 @router.get('/enrolled', response_model=CourseraEnrolledOut)
-def enrolled(q: str = '', db: Session = Depends(get_db)) -> CourseraEnrolledOut:
+def enrolled(
+    q: str = '', refresh: bool = False, db: Session = Depends(get_db)
+) -> CourseraEnrolledOut:
     settings = get_settings(db)
     try:
-        courses = service.fetch_enrolled(service.cookies_path_for(settings))
+        # Enrollments are cached server-side to keep Coursera traffic low, but a new
+        # enrollment made on coursera.org is invisible until the cache expires. The UI
+        # passes refresh=1 on every My Courses visit and on the Refresh button, which
+        # bypasses the cache and hits Coursera once.
+        courses = service.fetch_enrolled(
+            service.cookies_path_for(settings), force=refresh
+        )
     except service.CourseraAuthError as exc:
         return CourseraEnrolledOut(authenticated=False, error=str(exc))
     except service.CourseraApiError as exc:

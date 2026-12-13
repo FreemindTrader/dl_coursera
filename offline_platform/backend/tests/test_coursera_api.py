@@ -156,6 +156,20 @@ class CourseraApiRoutesTests(unittest.TestCase):
             body = self.client.get('/api/coursera/enrolled?q=machine').json()
         self.assertEqual([course['slug'] for course in body['courses']], ['machine-learning'])
 
+    def test_enrolled_refresh_flag_bypasses_cache(self):
+        # A new enrollment made on coursera.org must be visible immediately: refresh=1
+        # forwards force=True to the service so the server-side enrolled cache is bypassed.
+        enrolled = [{
+            'id': 'c1', 'slug': 'machine-learning', 'title': 'Machine Learning Foundations',
+            'description': '', 'photo_url': None, 'partner_name': None,
+        }]
+        with mock.patch.object(coursera_api, 'fetch_enrolled', return_value=enrolled) as mocked:
+            self.client.get('/api/coursera/enrolled?refresh=1')
+        self.assertTrue(mocked.call_args.kwargs['force'])
+        with mock.patch.object(coursera_api, 'fetch_enrolled', return_value=enrolled) as mocked:
+            self.client.get('/api/coursera/enrolled')
+        self.assertFalse(mocked.call_args.kwargs['force'])
+
     def test_inspect_course(self):
         api_response = {
             'elements': [{

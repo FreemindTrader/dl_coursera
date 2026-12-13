@@ -106,7 +106,13 @@ export function MyCoursesPage() {
     queryFn: () => fetchAuthStatus(true),
     refetchInterval: 15_000,
   });
-  const enrolled = useQuery({ queryKey: ['coursera', 'enrolled'], queryFn: () => fetchEnrolledCourses() });
+  const enrolled = useQuery({
+    queryKey: ['coursera', 'enrolled'],
+    // Revalidate against Coursera on every visit so new subscriptions made on
+    // coursera.org show up immediately (cached data is shown while it runs).
+    queryFn: () => fetchEnrolledCourses('', true),
+    refetchOnMount: 'always',
+  });
   const courses = useQuery({ queryKey: ['courses'], queryFn: () => fetchCourses() });
   const programs = useQuery({ queryKey: ['programs'], queryFn: fetchPrograms });
   const settings = useQuery({ queryKey: ['settings'], queryFn: fetchSettings });

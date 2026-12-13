@@ -268,8 +268,11 @@ export function importCourseraCookies(content: string): Promise<CourseraSession>
   return apiSend('/api/coursera/cookies', 'POST', { content });
 }
 
-export function fetchEnrolledCourses(q = ''): Promise<EnrolledCourses> {
-  const suffix = q.trim() ? `?q=${encodeURIComponent(q.trim())}` : '';
+export function fetchEnrolledCourses(q = '', refresh = false): Promise<EnrolledCourses> {
+  const params = new URLSearchParams();
+  if (q.trim()) params.set('q', q.trim());
+  if (refresh) params.set('refresh', '1');
+  const suffix = params.toString() ? `?${params.toString()}` : '';
   return apiGet(`/api/coursera/enrolled${suffix}`);
 }
 
