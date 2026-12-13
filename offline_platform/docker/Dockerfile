@@ -30,8 +30,9 @@ RUN pip install -r offline_platform/backend/requirements.txt
 # Repository root (dl_coursera downloader + offline_platform) — see config.py paths.
 COPY . /app
 COPY --from=frontend-builder /build/frontend/dist /app/offline_platform/frontend/dist
-# Installs the dl_coursera downloader package (pyproject.toml at repo root).
-RUN pip install --no-deps /app
+# Installs the dl_coursera downloader package WITH its dependencies
+# (requests, tqdm, Jinja2 are not covered by the backend requirements).
+RUN pip install /app
 
 EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
