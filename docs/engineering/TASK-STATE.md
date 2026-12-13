@@ -643,3 +643,22 @@ coursera-offline-platform (synced), both pushed; NAS redeployed.
   `test_enrolled_forwards_programs_with_library_counts`), frontend 22 tests OK, build
   clean; live response contains `google-advanced-data-analytics courses=7`; Playwright
   screenshot shows the certificate card with "1 of 7 in your library".
+
+## 2026-12-14 — Fix: download jobs orphaned by container restart stayed "running"
+
+State: `TEST VERIFIED`; NAS redeploy in progress. Commits: dl_coursera `e7bbecd`
+(branch `feature/coursera-dl-gui-downloader`), coursera-offline-platform `d2d534f`
+(branch `main`), both pushed.
+
+- Symptom: after the rebuild for the progress-bar fix, `/api/downloads` kept showing 9
+  jobs "running" at 10.8% with no file activity in the library; progress never moved.
+- Root cause: download workers are daemon threads + subprocesses inside the API process.
+  The lifespan handler only ran `init_db()` and auto-import, so a container recreate
+  killed every worker while the DB rows stayed `running`/`importing` forever.
+- Fix: new `resume_interrupted_jobs()` in `app/services/downloads.py` re-queues any job
+  left in `queued`/`running`/`importing` (message "Resumed after restart") and starts
+  fresh worker threads; `lifespan` in `app/main.py` calls it at startup and logs the
+  count. dl_coursera skips already-downloaded content, so re-invoking is safe.
+- Evidence: backend 106 tests OK (new `test_resume_requeues_only_in_flight_jobs`) via
+  the documented isolated `uv run` command. NAS rebuild + verification to be recorded
+  after completion.
