@@ -102,7 +102,11 @@ def create_app() -> FastAPI:
         ):
             return FileResponse(candidate)
         if index_file.is_file():
-            return FileResponse(index_file)
+            # no-cache: the shell must always be revalidated (ETag -> 304), otherwise
+            # browsers keep an old bundle reference and miss every new deployment.
+            return FileResponse(
+                index_file, headers={'Cache-Control': 'no-cache'}
+            )
         return JSONResponse(
             {
                 'detail': 'Frontend build not found. Run npm install && npm run build '
