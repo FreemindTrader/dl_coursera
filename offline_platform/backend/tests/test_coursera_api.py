@@ -138,13 +138,16 @@ class CourseraApiRoutesTests(unittest.TestCase):
             ))
             db.commit()
 
-        enrolled = [{
-            'id': 'c1', 'slug': 'machine-learning', 'title': 'Machine Learning Foundations',
-            'description': 'Learn ML.', 'photo_url': None, 'partner_name': 'DeepLearning.AI',
-        }, {
-            'id': 'c2', 'slug': 'other-course', 'title': 'Other Course',
-            'description': '', 'photo_url': None, 'partner_name': None,
-        }]
+        enrolled = {
+            'courses': [{
+                'id': 'c1', 'slug': 'machine-learning', 'title': 'Machine Learning Foundations',
+                'description': 'Learn ML.', 'photo_url': None, 'partner_name': 'DeepLearning.AI',
+            }, {
+                'id': 'c2', 'slug': 'other-course', 'title': 'Other Course',
+                'description': '', 'photo_url': None, 'partner_name': None,
+            }],
+            'programs': [],
+        }
         with mock.patch.object(coursera_api, 'fetch_enrolled', return_value=enrolled):
             body = self.client.get('/api/coursera/enrolled').json()
         self.assertTrue(body['authenticated'])
@@ -156,13 +159,67 @@ class CourseraApiRoutesTests(unittest.TestCase):
             body = self.client.get('/api/coursera/enrolled?q=machine').json()
         self.assertEqual([course['slug'] for course in body['courses']], ['machine-learning'])
 
+    def test_enrolled_forwards_programs_with_library_counts(self):
+        # A specialization enrollment creates only one course membership on Coursera, so
+        # the service expands programs; the route must forward them with library counts.
+        from app.models import Course
+
+        with support.session() as db:
+            db.add(Course(
+                slug='foundations-of-data-science',
+                title='Foundations of Data Science',
+                description='',
+                kind='course',
+                source_url='https://www.coursera.org/learn/foundations-of-data-science',
+                local_dir='Archive/foundations-of-data-science',
+                collection_slug='google-advanced-data-analytics',
+            ))
+            db.commit()
+
+        enrolled = {
+            'courses': [{
+                'id': 'k2', 'slug': 'foundations-of-data-science',
+                'title': 'Foundations of Data Science',
+                'description': '', 'photo_url': None, 'partner_name': 'Google',
+            }],
+            'programs': [{
+                'slug': 'google-advanced-data-analytics',
+                'title': 'Google Advanced Data Analytics',
+                'description': 'Seven courses.',
+                'photo_url': None,
+                'partner_name': 'Google',
+                'course_count': 7,
+                'courses': [
+                    {'id': 'k2', 'slug': 'foundations-of-data-science',
+                     'title': 'Foundations of Data Science', 'description': '',
+                     'photo_url': None, 'partner_name': 'Google'},
+                    {'id': 'x1', 'slug': 'regression-and-spatial-modeling',
+                     'title': 'Regression and Spatial Modeling', 'description': '',
+                     'photo_url': None, 'partner_name': 'Google'},
+                ],
+            }],
+        }
+        with mock.patch.object(coursera_api, 'fetch_enrolled', return_value=enrolled):
+            body = self.client.get('/api/coursera/enrolled').json()
+        self.assertEqual(len(body['programs']), 1)
+        program = body['programs'][0]
+        self.assertEqual(program['slug'], 'google-advanced-data-analytics')
+        self.assertEqual(program['course_count'], 7)
+        self.assertEqual(program['in_library_courses'], 1)
+        flags = {course['slug']: course['in_library'] for course in program['courses']}
+        self.assertTrue(flags['foundations-of-data-science'])
+        self.assertFalse(flags['regression-and-spatial-modeling'])
+
     def test_enrolled_refresh_flag_bypasses_cache(self):
         # A new enrollment made on coursera.org must be visible immediately: refresh=1
         # forwards force=True to the service so the server-side enrolled cache is bypassed.
-        enrolled = [{
-            'id': 'c1', 'slug': 'machine-learning', 'title': 'Machine Learning Foundations',
-            'description': '', 'photo_url': None, 'partner_name': None,
-        }]
+        enrolled = {
+            'courses': [{
+                'id': 'c1', 'slug': 'machine-learning', 'title': 'Machine Learning Foundations',
+                'description': '', 'photo_url': None, 'partner_name': None,
+            }],
+            'programs': [],
+        }
         with mock.patch.object(coursera_api, 'fetch_enrolled', return_value=enrolled) as mocked:
             self.client.get('/api/coursera/enrolled?refresh=1')
         self.assertTrue(mocked.call_args.kwargs['force'])

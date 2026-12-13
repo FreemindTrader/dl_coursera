@@ -226,6 +226,18 @@ class CourseraEnrolledOut(BaseModel):
     authenticated: bool
     error: str | None = None
     courses: list[CourseraCourseOut] = Field(default_factory=list)
+    programs: list['CourseraProgramOut'] = Field(default_factory=list)
+
+
+class CourseraProgramOut(BaseModel):
+    slug: str
+    title: str
+    description: str = ''
+    photo_url: str | None = None
+    partner_name: str | None = None
+    course_count: int = 0
+    in_library_courses: int = 0
+    courses: list[CourseraCourseOut] = Field(default_factory=list)
 
 
 class CourseraInspectIn(BaseModel):

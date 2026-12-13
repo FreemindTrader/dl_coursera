@@ -32,7 +32,8 @@ ENROLLMENT_URL = (
 )
 COURSE_FIELDS_URL = (
     COURSERA_BASE + '/api/courses.v1?ids={ids}'
-    '&fields=name,slug,description,photoUrl,promoPhoto,partnerIds&includes=partnerIds'
+    '&fields=name,slug,description,photoUrl,promoPhoto,partnerIds,s12nIds'
+    '&includes=partnerIds,s12nIds'
     '&fields=partners.v1(name,squareLogo)'
 )
 COURSE_SLUG_URL = (
@@ -45,6 +46,11 @@ SPECIALIZATION_SLUG_URL = (
     '&includes=courseIds,partnerIds&fields=courseIds,name,slug,description,logo,photoUrl'
     ',promoPhoto,partnerIds,partners.v1(name,squareLogo)'
     ',courses.v1(name,slug,description,photoUrl,promoPhoto)'
+)
+SPECIALIZATION_IDS_URL = (
+    COURSERA_BASE + '/api/onDemandSpecializations.v1?ids={ids}'
+    '&includes=courseIds,partnerIds&fields=courseIds,name,slug,description,logo,photoUrl'
+    ',promoPhoto,partnerIds,partners.v1(name,squareLogo)'
 )
 
 _enrolled_cache: dict = {'courses': None, 'fetched_at': 0.0}
@@ -204,12 +210,70 @@ def _course_element(element: dict, partners: dict) -> dict | None:
     }
 
 
-def fetch_enrolled(cookies_path: str, force: bool = False) -> list[dict]:
-    """Return enrolled courses (id, slug, title, description, photo, partner)."""
+def _course_details(cookies: dict[str, str], course_ids: list[str]) -> list[dict]:
+    """Fetch course metadata (incl. parent specialization ids) for Coursera course ids."""
+    courses: list[dict] = []
+    for start in range(0, len(course_ids), BATCH_SIZE):
+        chunk = course_ids[start:start + BATCH_SIZE]
+        batch_status, batch = _http_get_json(
+            COURSE_FIELDS_URL.format(ids=','.join(chunk)), _headers(cookies)
+        )
+        if batch_status != 200 or not isinstance(batch, dict):
+            continue
+        partners = _partner_map(batch)
+        for element in batch.get('elements') or []:
+            course = _course_element(element, partners)
+            if course:
+                s12n_ids = element.get('s12nIds') or []
+                course['s12n_ids'] = [str(item) for item in s12n_ids if isinstance(item, str)]
+                courses.append(course)
+    return courses
+
+
+def _specialization_details(cookies: dict[str, str], s12n_ids: list[str]) -> list[dict]:
+    """Fetch specialization/certificate metadata (incl. member course ids) by ids."""
+    programs: list[dict] = []
+    for start in range(0, len(s12n_ids), BATCH_SIZE):
+        chunk = s12n_ids[start:start + BATCH_SIZE]
+        batch_status, batch = _http_get_json(
+            SPECIALIZATION_IDS_URL.format(ids=','.join(chunk)), _headers(cookies)
+        )
+        if batch_status != 200 or not isinstance(batch, dict):
+            continue
+        partners = _partner_map(batch)
+        for element in batch.get('elements') or []:
+            if not isinstance(element, dict) or not element.get('slug'):
+                continue
+            partner_name = None
+            partner_ids = element.get('partnerIds') or []
+            if partner_ids and partners.get(partner_ids[0]):
+                partner_name = partners[partner_ids[0]]['name']
+            photo = element.get('promoPhoto') or element.get('logo') or element.get('photoUrl')
+            programs.append({
+                'id': str(element.get('id') or element['slug']),
+                'slug': str(element['slug']),
+                'title': str(element.get('name') or element['slug']),
+                'description': str(element.get('description') or ''),
+                'photo_url': photo,
+                'partner_name': partner_name,
+                'course_ids': [str(item) for item in element.get('courseIds') or []],
+            })
+    return programs
+
+
+def fetch_enrolled(cookies_path: str, force: bool = False) -> dict:
+    """Return the user's Coursera enrollments as ``{'courses': [...], 'programs': [...]}``.
+
+    Courses come from memberships.v1. Coursera creates only one course membership per
+    specialization for progressive ("subscribe to the certificate") enrollments, so each
+    course's parent specializations are resolved via ``s12nIds`` and expanded into program
+    entries that carry every member course of the program.
+    """
     now = time.monotonic()
     if not force and _enrolled_cache['courses'] is not None:
         if now - _enrolled_cache['fetched_at'] < ENROLLED_CACHE_TTL:
-            return list(_enrolled_cache['courses'])
+            cached = _enrolled_cache['courses']
+            return {'courses': list(cached), 'programs': list(_enrolled_cache.get('programs') or [])}
 
     session = check_session(cookies_path)
     status, data = _http_get_json(
@@ -222,26 +286,56 @@ def fetch_enrolled(cookies_path: str, force: bool = False) -> list[dict]:
         if isinstance(element, dict) and element.get('courseId'):
             course_ids.append(str(element['courseId']))
 
-    courses: list[dict] = []
-    seen: set[str] = set()
     cookies = load_cookies(cookies_path)
-    for start in range(0, len(course_ids), BATCH_SIZE):
-        chunk = course_ids[start:start + BATCH_SIZE]
-        batch_status, batch = _http_get_json(
-            COURSE_FIELDS_URL.format(ids=','.join(chunk)), _headers(cookies)
-        )
-        if batch_status != 200 or not isinstance(batch, dict):
-            continue
-        partners = _partner_map(batch)
-        for element in batch.get('elements') or []:
-            course = _course_element(element, partners)
-            if course and course['slug'] not in seen:
-                seen.add(course['slug'])
-                courses.append(course)
+    courses = _course_details(cookies, course_ids)
+    # memberships may repeat; dedupe by slug preserving order
+    seen: set[str] = set()
+    unique_courses: list[dict] = []
+    for course in courses:
+        if course['slug'] not in seen:
+            seen.add(course['slug'])
+            unique_courses.append(course)
+    courses = unique_courses
+
+    detail_by_id = {course['id']: course for course in courses}
+
+    programs: list[dict] = []
+    s12n_ids = sorted({item for course in courses for item in course.get('s12n_ids', [])})
+    if s12n_ids:
+        specs = _specialization_details(cookies, s12n_ids)
+        member_ids = {
+            member_id
+            for spec in specs
+            for member_id in spec['course_ids']
+            if member_id not in detail_by_id
+        }
+        if member_ids:
+            for course in _course_details(cookies, sorted(member_ids)):
+                detail_by_id[course['id']] = course
+        seen_programs: set[str] = set()
+        for spec in specs:
+            if spec['slug'] in seen_programs:
+                continue
+            seen_programs.add(spec['slug'])
+            members = []
+            for member_id in spec['course_ids']:
+                course = detail_by_id.get(member_id)
+                if course:
+                    members.append({key: value for key, value in course.items() if key != 's12n_ids'})
+            programs.append({
+                'slug': spec['slug'],
+                'title': spec['title'],
+                'description': spec['description'],
+                'photo_url': spec['photo_url'],
+                'partner_name': spec['partner_name'],
+                'course_count': len(spec['course_ids']),
+                'courses': members,
+            })
 
     _enrolled_cache['courses'] = list(courses)
+    _enrolled_cache['programs'] = list(programs)
     _enrolled_cache['fetched_at'] = time.monotonic()
-    return list(courses)
+    return {'courses': list(courses), 'programs': list(programs)}
 
 
 def invalidate_enrolled_cache() -> None:

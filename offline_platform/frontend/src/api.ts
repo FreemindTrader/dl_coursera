@@ -235,10 +235,22 @@ export type EnrolledCourse = {
   in_library: boolean;
 };
 
+export type EnrolledProgram = {
+  slug: string;
+  title: string;
+  description: string;
+  photo_url: string | null;
+  partner_name: string | null;
+  course_count: number;
+  in_library_courses: number;
+  courses: EnrolledCourse[];
+};
+
 export type EnrolledCourses = {
   authenticated: boolean;
   error: string | null;
   courses: EnrolledCourse[];
+  programs?: EnrolledProgram[];
 };
 
 export type CourseraCourse = {

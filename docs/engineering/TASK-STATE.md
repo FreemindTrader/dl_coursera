@@ -613,3 +613,33 @@ State: `INTEGRATION VERIFIED`.
   `coursera-offline-platform` at `0b6fd52` (branch `main`), both pushed and clean.
 - Enrollments will list only after the account owner re-authenticates (stored session
   expired); My Courses then picks up new subscriptions on every visit.
+
+## 2026-12-14 — Fix: certificate subscriptions showed only their first course
+
+State: `TEST VERIFIED` + live API verification. Commits: dl_coursera (this one) and
+coursera-offline-platform (synced), both pushed; NAS redeployed.
+
+- Symptom: after subscribing to
+  `professional-certificates/google-advanced-data-analytics` (7 courses), My Courses
+  showed only `foundations-of-data-science`.
+- Root cause: Coursera's `memberships.v1` creates ONE course membership for progressive
+  certificate enrollments; the platform rendered enrolled courses flat, so the program
+  never appeared.
+- Verified against the live API: the course's `s12nIds` resolve via
+  `onDemandSpecializations.v1?ids=...` to `google-advanced-data-analytics` with all 7
+  member course ids. Coursera offers no readable program-enrollment endpoint
+  (`onDemandSpecializationMemberships.v1` is POST-only; `programMemberships.v2` returns
+  enterprise groups, not product enrollments).
+- Fix: `fetch_enrolled` now expands every enrolled course into its containing programs
+  (batched courses.v1 + specializations fetch) and returns
+  `{'courses': [...], 'programs': [...]}`; `/api/coursera/enrolled` forwards them with
+  `in_library_courses` counts. The dashboard renders online enrolled programs in
+  "Specializations & Certificates" with a "Download all/remaining courses" button that
+  starts a `--spec` download for the program slug. To avoid flooding (45 containing
+  programs for 12 memberships), only programs whose entry (first) course is enrolled are
+  shown, excluding local programs, fully-downloaded programs and duplicate titles; the
+  new certificate ranks first (largest course count).
+- Evidence: backend 105 tests OK (new
+  `test_enrolled_forwards_programs_with_library_counts`), frontend 22 tests OK, build
+  clean; live response contains `google-advanced-data-analytics courses=7`; Playwright
+  screenshot shows the certificate card with "1 of 7 in your library".

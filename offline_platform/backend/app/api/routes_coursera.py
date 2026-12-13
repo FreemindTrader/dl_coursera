@@ -64,7 +64,7 @@ def enrolled(
         # enrollment made on coursera.org is invisible until the cache expires. The UI
         # passes refresh=1 on every My Courses visit and on the Refresh button, which
         # bypasses the cache and hits Coursera once.
-        courses = service.fetch_enrolled(
+        overview = service.fetch_enrolled(
             service.cookies_path_for(settings), force=refresh
         )
     except service.CourseraAuthError as exc:
@@ -74,14 +74,35 @@ def enrolled(
 
     library_slugs = set(db.scalars(select(Course.slug)).all())
     query = (q or '').strip().lower()
+
     result = []
-    for course in courses:
+    for course in overview['courses']:
         course = dict(course)
+        course.pop('s12n_ids', None)
         course['in_library'] = course['slug'] in library_slugs
         if query and query not in course['title'].lower() and query not in course['slug']:
             continue
         result.append(course)
-    return CourseraEnrolledOut(authenticated=True, courses=result)
+
+    programs = []
+    for program in overview.get('programs') or []:
+        program = dict(program)
+        members = []
+        in_library = 0
+        for member in program.get('courses') or []:
+            member = dict(member)
+            member.pop('s12n_ids', None)
+            member['in_library'] = member['slug'] in library_slugs
+            if member['in_library']:
+                in_library += 1
+            members.append(member)
+        program['courses'] = members
+        program['in_library_courses'] = in_library
+        if query and query not in program['title'].lower() and query not in program['slug']:
+            continue
+        programs.append(program)
+
+    return CourseraEnrolledOut(authenticated=True, courses=result, programs=programs)
 
 
 @router.get('/photo/{slug}')

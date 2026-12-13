@@ -15,6 +15,7 @@ import {
   type CourseSummary,
   type DownloadJob,
   type EnrolledCourse,
+  type EnrolledProgram,
   type Program,
   type Settings,
 } from '../api';
@@ -75,8 +76,69 @@ function ProgramCard({ program }: { program: Program }) {
   );
 }
 
-function AuthBanner({ auth }: { auth: AuthStatus | undefined }) {
-  const navigate = useNavigate();
+function OnlineProgramCard({
+  program,
+  onDownloadAll,
+  pending,
+}: {
+  program: EnrolledProgram;
+  onDownloadAll: (slug: string) => void;
+  pending: boolean;
+}) {
+  const initials = program.title.split(/\s+/).slice(0, 3).map((word) => word[0]?.toUpperCase()).join('') || 'C';
+  const src = program.photo_url ?? `/api/coursera/photo/${encodeURIComponent(program.slug)}?type=program`;
+  const allInLibrary = program.course_count > 0 && program.in_library_courses >= program.course_count;
+  return (
+    <article className="card group flex flex-col overflow-hidden transition-shadow hover:shadow-lg">
+      <div className="block aspect-[16/9] overflow-hidden bg-slate-100 dark:bg-slate-800">
+        <div className="relative h-full w-full bg-gradient-to-br from-brand-800 to-brand-500">
+          <span className="absolute inset-0 flex items-center justify-center text-2xl font-semibold tracking-wide text-white/90">
+            {initials}
+          </span>
+          <img
+            src={src}
+            alt=""
+            referrerPolicy="no-referrer"
+            className="absolute inset-0 h-full w-full object-cover"
+            onError={(event) => {
+              (event.currentTarget as HTMLImageElement).style.display = 'none';
+            }}
+          />
+        </div>
+      </div>
+      <div className="flex flex-1 flex-col p-4">
+        {program.partner_name ? (
+          <p className="text-xs font-medium uppercase tracking-wide text-slate-500 dark:text-slate-400">
+            {program.partner_name}
+          </p>
+        ) : null}
+        <p className="text-base font-semibold leading-snug text-slate-900 dark:text-slate-100">{program.title}</p>
+        {program.description ? (
+          <p className="mt-1 line-clamp-2 text-sm text-slate-600 dark:text-slate-400">{program.description}</p>
+        ) : null}
+        <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">
+          Specialization · {program.course_count} courses
+          {program.in_library_courses > 0
+            ? ` · ${program.in_library_courses} of ${program.course_count} in your library`
+            : ''}
+        </p>
+        <div className="mt-auto space-y-2 pt-4">
+          {allInLibrary ? (
+            <span className="inline-flex w-full items-center justify-center rounded-lg bg-emerald-100 px-3 py-2 text-sm font-medium text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
+              All courses in your library
+            </span>
+          ) : (
+            <button className="btn-primary w-full" disabled={pending} onClick={() => onDownloadAll(program.slug)}>
+              {pending ? 'Starting…' : program.in_library_courses > 0 ? 'Download remaining courses' : 'Download all courses'}
+            </button>
+          )}
+        </div>
+      </div>
+    </article>
+  );
+}
+
+function AuthBanner({ auth }: { auth: AuthStatus | undefined }) {  const navigate = useNavigate();
   if (!auth || auth.authenticated || auth.login_in_progress) return null;
   return (
     <div className="mt-6 rounded-xl border border-amber-300 bg-amber-50 p-5 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200">
@@ -138,6 +200,14 @@ export function MyCoursesPage() {
       }),
     onSuccess: invalidate,
   });
+  const downloadAll = useMutation({
+    mutationFn: (slug: string) =>
+      createDownload({
+        url: `https://www.coursera.org/specializations/${slug}`,
+        options: downloadOptions(settings.data),
+      }),
+    onSuccess: invalidate,
+  });
   const cancel = useMutation({
     mutationFn: (jobId: number) => cancelDownload(jobId),
     onSuccess: invalidate,
@@ -182,6 +252,45 @@ export function MyCoursesPage() {
     [localOnly, programSlugs],
   );
 
+  // Enrolled specializations/certificates from Coursera that are not in the local
+  // library yet. Coursera only reports one course membership for progressive ("subscribe
+  // to the certificate") enrollments, so the backend expands each enrolled course into
+  // its containing programs. To avoid flooding the dashboard with programs that merely
+  // contain a well-known course, only programs whose entry (first) course is one the
+  // user is enrolled in are shown, without duplicates of local programs or titles.
+  const localProgramSlugs = useMemo(
+    () => new Set((programs.data?.programs ?? []).map((program) => program.collection_slug)),
+    [programs.data],
+  );
+  const localProgramTitles = useMemo(
+    () => new Set((programs.data?.programs ?? []).map((program) => program.title.trim().toLowerCase())),
+    [programs.data],
+  );
+  const enrolledSlugs = useMemo(
+    () => new Set((enrolled.data?.courses ?? []).map((course) => course.slug)),
+    [enrolled.data],
+  );
+  const onlinePrograms = useMemo(() => {
+    const needle = query.trim().toLowerCase();
+    const candidates = (enrolled.data?.programs ?? [])
+      .filter((program) => !localProgramSlugs.has(program.slug))
+      .filter((program) => program.in_library_courses < program.course_count)
+      .filter((program) => program.courses.length > 0 && enrolledSlugs.has(program.courses[0].slug))
+      .sort((a, b) => b.in_library_courses - a.in_library_courses || b.course_count - a.course_count);
+    const seenTitles = new Set(localProgramTitles);
+    const unique = candidates.filter((program) => {
+      const title = program.title.trim().toLowerCase();
+      if (seenTitles.has(title)) return false;
+      seenTitles.add(title);
+      return true;
+    });
+    return needle
+      ? unique.filter((program) =>
+          `${program.title} ${program.slug} ${program.partner_name ?? ''}`.toLowerCase().includes(needle),
+        )
+      : unique;
+  }, [enrolled.data, localProgramSlugs, localProgramTitles, enrolledSlugs, query]);
+
   if (enrolled.isLoading || courses.isLoading || programs.isLoading) {
     return <div className="mx-auto max-w-7xl px-4 py-8"><Spinner label="Loading your courses…" /></div>;
   }
@@ -189,7 +298,7 @@ export function MyCoursesPage() {
     return <div className="mx-auto max-w-7xl px-4 py-8"><ErrorPanel error={enrolled.error} retry={() => enrolled.refetch()} /></div>;
   }
 
-  const hasContent = filtered.length > 0 || programCards.length > 0 || standalone.length > 0;
+  const hasContent = filtered.length > 0 || programCards.length > 0 || onlinePrograms.length > 0 || standalone.length > 0;
 
   return (
     <div className="mx-auto w-full max-w-7xl px-4 py-8 sm:px-6">
@@ -226,20 +335,28 @@ export function MyCoursesPage() {
 
       {hasContent ? (
         <>
-          {programCards.length > 0 ? (
+          {programCards.length > 0 || onlinePrograms.length > 0 ? (
             <section className="mt-8">
               <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100">Specializations & Certificates</h2>
               <div className="mt-4 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
                 {programCards.map((program) => (
                   <ProgramCard key={program.collection_slug} program={program} />
                 ))}
+                {onlinePrograms.map((program) => (
+                  <OnlineProgramCard
+                    key={program.slug}
+                    program={program}
+                    onDownloadAll={(slug) => downloadAll.mutate(slug)}
+                    pending={downloadAll.isPending}
+                  />
+                ))}
               </div>
             </section>
           ) : null}
 
           {filtered.length > 0 ? (
-            <section className={programCards.length > 0 ? 'mt-10' : 'mt-8'}>
-              {programCards.length > 0 ? (
+            <section className={programCards.length > 0 || onlinePrograms.length > 0 ? 'mt-10' : 'mt-8'}>
+              {programCards.length > 0 || onlinePrograms.length > 0 ? (
                 <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100">Enrolled courses</h2>
               ) : null}
               <div className="mt-4 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
