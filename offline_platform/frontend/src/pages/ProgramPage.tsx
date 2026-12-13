@@ -11,7 +11,7 @@ import {
   type DownloadJob,
 } from '../api';
 import { DashboardCard } from '../components/DashboardCard';
-import { CourseThumb, ErrorPanel, ProgressBar, Spinner } from '../components/ui';
+import { ErrorPanel, ProgressBar, Spinner } from '../components/ui';
 import { buildCourseCards } from '../lib/courseStates';
 import type { EnrolledCourse } from '../api';
 
@@ -99,7 +99,20 @@ export function ProgramPage() {
 
       <div className="mt-4 flex flex-col gap-5 sm:flex-row sm:items-start">
         <div className="aspect-[16/9] w-full max-w-xs shrink-0 overflow-hidden rounded-xl bg-slate-100 dark:bg-slate-800">
-          <CourseThumb course={{ id: 0, title: program.title, artwork_url: program.artwork_url }} />
+          <div className="relative h-full w-full bg-gradient-to-br from-brand-800 to-brand-500">
+            <span className="absolute inset-0 flex items-center justify-center text-2xl font-semibold tracking-wide text-white/90">
+              {program.title.split(/\s+/).slice(0, 3).map((word) => word[0]?.toUpperCase()).join('') || 'C'}
+            </span>
+            <img
+              src={program.artwork_url ?? `/api/coursera/photo/${encodeURIComponent(program.collection_slug)}?type=program`}
+              alt=""
+              referrerPolicy="no-referrer"
+              className="absolute inset-0 h-full w-full object-cover"
+              onError={(event) => {
+                (event.currentTarget as HTMLImageElement).style.display = 'none';
+              }}
+            />
+          </div>
         </div>
         <div className="min-w-0 flex-1">
           <p className="text-xs font-medium uppercase tracking-wide text-brand-700 dark:text-brand-300">

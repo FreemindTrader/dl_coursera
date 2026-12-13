@@ -19,7 +19,7 @@ import {
   type Settings,
 } from '../api';
 import { DashboardCard } from '../components/DashboardCard';
-import { CourseThumb, ErrorPanel, ProgressBar, Spinner } from '../components/ui';
+import { ErrorPanel, ProgressBar, Spinner } from '../components/ui';
 import { buildCourseCards } from '../lib/courseStates';
 
 function downloadOptions(settings: Settings | undefined) {
@@ -32,10 +32,25 @@ function downloadOptions(settings: Settings | undefined) {
 
 function ProgramCard({ program }: { program: Program }) {
   const to = `/programs/${encodeURIComponent(program.collection_slug)}`;
+  const initials = program.title.split(/\s+/).slice(0, 3).map((word) => word[0]?.toUpperCase()).join('') || 'C';
+  const src = program.artwork_url ?? `/api/coursera/photo/${encodeURIComponent(program.collection_slug)}?type=program`;
   return (
     <article className="card group flex flex-col overflow-hidden transition-shadow hover:shadow-lg">
       <Link to={to} className="block aspect-[16/9] overflow-hidden bg-slate-100 dark:bg-slate-800">
-        <CourseThumb course={{ id: 0, title: program.title, artwork_url: program.artwork_url }} />
+        <div className="relative h-full w-full bg-gradient-to-br from-brand-800 to-brand-500">
+          <span className="absolute inset-0 flex items-center justify-center text-2xl font-semibold tracking-wide text-white/90">
+            {initials}
+          </span>
+          <img
+            src={src}
+            alt=""
+            referrerPolicy="no-referrer"
+            className="absolute inset-0 h-full w-full object-cover"
+            onError={(event) => {
+              (event.currentTarget as HTMLImageElement).style.display = 'none';
+            }}
+          />
+        </div>
       </Link>
       <div className="flex flex-1 flex-col p-4">
         <p className="text-xs font-medium uppercase tracking-wide text-brand-700 dark:text-brand-300">
@@ -50,9 +65,11 @@ function ProgramCard({ program }: { program: Program }) {
         <div className="mt-2 flex items-center gap-2">
           <ProgressBar value={program.progress_percent} />
         </div>
-        <Link to={to} className="btn-primary mt-4 w-full">
-          View Courses
-        </Link>
+        <div className="mt-auto pt-4">
+          <Link to={to} className="btn-primary w-full">
+            View Courses
+          </Link>
+        </div>
       </div>
     </article>
   );

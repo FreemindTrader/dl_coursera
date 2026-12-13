@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import re
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -47,6 +48,12 @@ SPECIALIZATION_SLUG_URL = (
 )
 
 _enrolled_cache: dict = {'courses': None, 'fetched_at': 0.0}
+
+# Public course/specialization cover photos, cached to keep Coursera API traffic low.
+PHOTO_CACHE_TTL_SECONDS = 86400
+PHOTO_NEGATIVE_TTL_SECONDS = 3600
+_photo_cache: dict[str, tuple[float, str | None]] = {}
+_photo_cache_lock = threading.Lock()
 
 
 class CourseraApiError(ValueError):
@@ -312,3 +319,61 @@ def session_status(settings: dict[str, str]) -> dict:
     except CourseraApiError as exc:
         result['error'] = str(exc)
     return result
+
+
+def fetch_photo_url(slug: str, kind: str = 'course') -> str | None:
+    """Return Coursera's public cover image URL for a course or specialization slug.
+
+    Uses the public Coursera API without authentication (no cookies read or sent). Results
+    (including negative results) are cached to keep Coursera traffic low.
+    """
+    slug = (slug or '').strip().lower()
+    if not re.match(r'^[a-z0-9][a-z0-9-]{1,120}$', slug):
+        return None
+    now = time.monotonic()
+    with _photo_cache_lock:
+        cached = _photo_cache.get(slug)
+        if cached is not None:
+            cached_at, url = cached
+            ttl = PHOTO_CACHE_TTL_SECONDS if url else PHOTO_NEGATIVE_TTL_SECONDS
+            if now - cached_at < ttl:
+                return url
+
+    headers = {'User-Agent': USER_AGENT, 'Accept': 'application/json'}
+    urls: list[str] = []
+    if kind == 'program':
+        urls.append(
+            COURSERA_BASE
+            + '/api/onDemandSpecializations.v1?q=slug&slug={slug}&fields=photoUrl,promoPhoto,logo'.format(slug=slug)
+        )
+    urls.append(
+        COURSERA_BASE
+        + '/api/courses.v1?q=slug&slug={slug}&fields=photoUrl,promoPhoto'.format(slug=slug)
+    )
+    if kind != 'program':
+        urls.append(
+            COURSERA_BASE
+            + '/api/onDemandSpecializations.v1?q=slug&slug={slug}&fields=photoUrl,promoPhoto,logo'.format(slug=slug)
+        )
+
+    photo: str | None = None
+    for url in urls:
+        try:
+            status, data = _http_get_json(url, headers)
+        except CourseraApiError:
+            continue
+        if status != 200 or not isinstance(data, dict):
+            continue
+        for element in data.get('elements') or []:
+            if not isinstance(element, dict):
+                continue
+            candidate = element.get('photoUrl') or element.get('promoPhoto') or element.get('logo')
+            if candidate:
+                photo = str(candidate)
+                break
+        if photo:
+            break
+
+    with _photo_cache_lock:
+        _photo_cache[slug] = (now, photo)
+    return photo

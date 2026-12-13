@@ -24,21 +24,23 @@ function bar(progress: number, color: string) {
 
 function Thumb({ card }: { card: CourseCard }) {
   const to = card.local_course_id ? `/courses/${card.local_course_id}` : undefined;
-  const body = card.photo_url ? (
-    <img
-      src={card.photo_url}
-      alt=""
-      className="h-full w-full object-cover"
-      referrerPolicy="no-referrer"
-      onError={(event) => {
-        (event.currentTarget as HTMLImageElement).style.display = 'none';
-      }}
-    />
-  ) : (
-    <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-brand-800 to-brand-500">
-      <span className="text-2xl font-semibold tracking-wide text-white/90">
-        {card.title.split(/\s+/).slice(0, 3).map((word) => word[0]?.toUpperCase()).join('') || 'C'}
+  const initials = card.title.split(/\s+/).slice(0, 3).map((word) => word[0]?.toUpperCase()).join('') || 'C';
+  // Local artwork when present, otherwise Coursera's public cover (404 falls back to initials).
+  const src = card.photo_url ?? `/api/coursera/photo/${encodeURIComponent(card.slug)}`;
+  const body = (
+    <div className="relative h-full w-full bg-gradient-to-br from-brand-800 to-brand-500">
+      <span className="absolute inset-0 flex items-center justify-center text-2xl font-semibold tracking-wide text-white/90">
+        {initials}
       </span>
+      <img
+        src={src}
+        alt=""
+        referrerPolicy="no-referrer"
+        className="absolute inset-0 h-full w-full object-cover"
+        onError={(event) => {
+          (event.currentTarget as HTMLImageElement).style.display = 'none';
+        }}
+      />
     </div>
   );
   return (
@@ -65,14 +67,14 @@ export function DashboardCard({
     switch (card.state) {
       case 'available':
         return (
-          <button className="btn-primary mt-4 w-full" onClick={() => onDownload(card.slug)}>
+          <button className="btn-primary w-full" onClick={() => onDownload(card.slug)}>
             Download
           </button>
         );
       case 'downloading':
         return (
           <button
-            className="btn-secondary mt-4 w-full"
+            className="btn-secondary w-full"
             onClick={() => card.job_id && onCancel(card.job_id)}
           >
             Cancel download
@@ -83,7 +85,7 @@ export function DashboardCard({
       case 'failed':
         return (
           <button
-            className="btn-primary mt-4 w-full"
+            className="btn-primary w-full"
             onClick={() => card.job_id && onRetry(card.job_id)}
           >
             Retry download
@@ -92,7 +94,7 @@ export function DashboardCard({
       case 'not-started':
         return (
           <button
-            className="btn-primary mt-4 w-full"
+            className="btn-primary w-full"
             onClick={() => navigate(learnHref)}
             disabled={!card.local_course_id}
           >
@@ -102,7 +104,7 @@ export function DashboardCard({
       case 'in-progress':
         return (
           <button
-            className="btn-primary mt-4 w-full"
+            className="btn-primary w-full"
             onClick={() => navigate(learnHref)}
             disabled={!card.local_course_id}
           >
@@ -112,7 +114,7 @@ export function DashboardCard({
       case 'completed':
         return (
           <button
-            className="btn-primary mt-4 w-full"
+            className="btn-primary w-full"
             onClick={() => card.local_course_id && navigate(`/courses/${card.local_course_id}`)}
             disabled={!card.local_course_id}
           >
@@ -182,13 +184,15 @@ export function DashboardCard({
           <p className="mt-3 text-xs text-rose-700 dark:text-rose-400">{card.job_message}</p>
         ) : null}
 
-        {card.state === 'preparing' ? (
-          <Link to="/downloads" className="btn-secondary mt-4 w-full">
-            View import status
-          </Link>
-        ) : null}
-
-        {action}
+        {/* Bottom-anchored: keeps Download / Start / Continue / Review aligned across cards. */}
+        <div className="mt-auto space-y-2 pt-4">
+          {card.state === 'preparing' ? (
+            <Link to="/downloads" className="btn-secondary w-full">
+              View import status
+            </Link>
+          ) : null}
+          {action}
+        </div>
       </div>
     </article>
   );

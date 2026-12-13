@@ -461,3 +461,16 @@ State: INTEGRATION VERIFIED (96 backend tests OK, 22 frontend tests OK, build cl
   captured of login, dashboard hierarchy and program details.
 - Actual Coursera sign-in pending user interaction (credentials/MFA belong to the account
   owner). Push/deploy remain unauthorized.
+
+## 2026-12-13 — Cover images and card alignment fix
+
+- Backend: `GET /api/coursera/photo/{slug}?type=course|program` 302-redirects to Coursera's
+  public cover (no cookies sent; 24 h cache, 1 h negative cache; 404 → initials placeholder).
+  Used by My Courses, Program page when local Jellyfin artwork is absent.
+- Frontend: card thumbnails now layer the Coursera cover over the initials gradient; action
+  buttons (Download / Start / Continue / Review / View Courses) are bottom-anchored via
+  `mt-auto` so they line up across cards in a row.
+- Evidence: 103 backend tests OK (3 new photo-endpoint tests), frontend 22 OK + build clean;
+  live screenshot shows real covers for IBM AI Enterprise Workflow, IBM RAG and Agentic AI,
+  Google Data Analytics (9 courses) and IBM Generative AI Engineering (16 courses) with
+  aligned buttons.

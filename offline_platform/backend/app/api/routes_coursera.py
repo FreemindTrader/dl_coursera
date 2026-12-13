@@ -5,6 +5,7 @@ Cookie contents are never logged or returned; only the configured file path is e
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import RedirectResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -73,6 +74,21 @@ def enrolled(q: str = '', db: Session = Depends(get_db)) -> CourseraEnrolledOut:
             continue
         result.append(course)
     return CourseraEnrolledOut(authenticated=True, courses=result)
+
+
+@router.get('/photo/{slug}')
+def photo(slug: str, type: str = 'course') -> RedirectResponse:
+    """302-redirect to Coursera's public cover image for a course/specialization slug.
+
+    No cookies are read or sent. 404 when Coursera has no image (the frontend falls back to
+    its initials placeholder).
+    """
+    if type not in {'course', 'program'}:
+        raise HTTPException(status_code=400, detail='type must be course or program')
+    url = service.fetch_photo_url(slug, type)
+    if not url:
+        raise HTTPException(status_code=404, detail='No cover image found')
+    return RedirectResponse(url, status_code=302)
 
 
 @router.post('/inspect', response_model=CourseraInspectOut)

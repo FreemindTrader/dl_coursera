@@ -220,5 +220,42 @@ class CourseraApiRoutesTests(unittest.TestCase):
         self.assertEqual(response.status_code, 400)
 
 
+class PhotoEndpointTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        support.reset_database()
+        cls.library = Path(tempfile.mkdtemp(prefix='photo-library-'))
+        support.set_setting(library_root=str(cls.library), media_root=str(cls.library))
+        cls.client = TestClient(app)
+        cls.client.__enter__()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.client.__exit__(None, None, None)
+
+    def setUp(self):
+        coursera_api._photo_cache.clear()
+
+    def test_photo_redirects_to_coursera_image(self):
+        api_response = {'elements': [{'slug': 'machine-learning', 'photoUrl': 'https://cdn.example/cover.jpg'}]}
+        with mock.patch.object(
+            coursera_api, '_http_get_json', return_value=(200, api_response),
+        ):
+            response = self.client.get('/api/coursera/photo/machine-learning', follow_redirects=False)
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.headers['location'], 'https://cdn.example/cover.jpg')
+
+    def test_photo_404_without_image(self):
+        with mock.patch.object(
+            coursera_api, '_http_get_json', return_value=(200, {'elements': []}),
+        ):
+            response = self.client.get('/api/coursera/photo/no-image-course')
+        self.assertEqual(response.status_code, 404)
+
+    def test_photo_rejects_invalid_slug(self):
+        response = self.client.get('/api/coursera/photo/bad..slug')
+        self.assertEqual(response.status_code, 404)
+
+
 if __name__ == '__main__':
     unittest.main()
