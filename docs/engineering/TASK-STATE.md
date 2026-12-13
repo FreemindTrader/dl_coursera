@@ -501,3 +501,54 @@ Branch `feature/coursera-dl-gui-downloader`, HEAD `5d2fe36` (pushed to GitHub).
 - State: `IMPLEMENTING` — build in progress; acceptance verification (LAN UI, video
   playback, persistence, container health) not yet executed.
 
+## 2026-12-13 — NAS deployment completed (session 2 final)
+
+State: `INTEGRATION VERIFIED` — the platform runs on the NAS and every acceptance check was
+executed from the workstation over the LAN.
+
+### Deployment
+
+- SSH: `Host dgnas` in `~/.ssh/config` (user `tonyfreemind`, key
+  `~/workbuddy_keys/id_ed25519` installed via paramiko password auth). sudo via
+  `sudo -S` with the account password; Synology sudo needs the full path
+  `/usr/local/bin/docker` (secure_path does not include `/usr/local/bin`).
+- Image built on the NAS by `docker compose up -d --build` (8 m 22 s, COMPOSE-EXIT=0).
+- Library: full workstation library root copied to
+  `/volume1/docker/00-Docker/coursera-offline/library/` — `Archive/` (4094 files,
+  ~21.9 GB) plus the four sibling folders (`ibm-generative-ai-engineering`,
+  `generative-ai-engineering-and-fine-tuning-transformers`,
+  `mastering-openclaw-from-setup-to-real-projects`, `odc-graphs-and-networks`,
+  ~14.7 GB). robocopy FAILED=0 everywhere. Cookies copied to `appdata/`.
+- Key finding: the workstation `library_root` setting is `C:\Coursera` (not
+  `C:\Coursera\Archive`), so the container's `/data/library` must mirror the whole
+  library root. README corrected and pushed (`7e0f801`).
+
+### Acceptance verification (executed 2026-12-13, from the workstation)
+
+- Health: `GET http://10.86.12.88:8484/api/health` →
+  `{"status":"ok","database":true,"courses":48,"lessons":2488}` after
+  `POST /api/library/rescan` → `courses=48 modules=184 lessons=2488 resources=3716,
+  skipped=[], errors=[]`.
+- Container: `docker ps` → `coursera-offline-platform Up ... (healthy)` before and after a
+  restart.
+- LAN browser (Playwright headless Chromium against `http://10.86.12.88:8484`): My Courses
+  dashboard renders all four specializations (Google Data Analytics 9, IBM AI Enterprise
+  Workflow 6, IBM Generative AI Engineering 16, IBM RAG and Agentic AI 10) plus enrolled
+  courses; `docs/screenshots/nas-deploy-dashboard.png`.
+- Video playback over LAN: lesson "Welcome to the Google Data Analytics Certificate"
+  (`/courses/3/learn/146`) — `<video>` src
+  `/api/library/resources/5359/file`, `play()` → `paused=False`,
+  `currentTime≈4.96 s`, duration 548 s, 1280×720, readyState 4; HTTP range probe →
+  `206 Partial Content`, ~47 MB/s. Screenshot:
+  `docs/screenshots/nas-deploy-video-playback.png`.
+- Persistence: `docker restart` → health returns the same 48 courses / 2488 lessons from
+  the `/data/app` bind mount (SQLite on NAS), UI 200.
+- Interactive Coursera login is unavailable inside the headless container (no Playwright in
+  the image); the container authenticated through the copied `CourseraCookies.txt` —
+  sidebar shows "Coursera connected (User 204560597)".
+
+### Final URL
+
+`http://10.86.12.88:8484` (LAN only). `dgnas.pcguard.com` resolves to a public IPv6 AAAA
+that is not reachable from the LAN path; use the LAN IP until a LAN DNS record exists.
+
