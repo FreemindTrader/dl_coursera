@@ -578,3 +578,24 @@ State: `BUILD VERIFIED` — publish repo `FreemindTrader/coursera-offline-platfo
   Thanks sections added. AI-built narrative and TikTok demo link preserved.
 - Open licensing question: `LICENSE.txt` in the publish repo still carries the MIT
   template placeholders ("Copyright (c) [year] [fullname]") — owner should fill them.
+
+## 2026-12-13 — Fix: new Coursera subscriptions not shown in My Courses
+
+State: `TEST VERIFIED` — dl_coursera commit `18b634c` and coursera-offline-platform commit
+`0b6fd52`, both pushed.
+
+- Root cause (three stacked delays): (1) `GET /api/coursera/enrolled` served a 120 s
+  server-side cache (`ENROLLED_CACHE_TTL`) that nothing external invalidates — even the
+  page's Refresh button re-requested the same cached payload; (2) the frontend `enrolled`
+  query had no `refetchOnMount`, so revisits inside the 15 s global staleTime did not
+  refetch at all; (3) worst case therefore exceeded two minutes.
+- Fix: the route accepts `?refresh=1` and forwards `force=True` to `fetch_enrolled`;
+  `MyCoursesPage` fetches with `refresh=1` and `refetchOnMount: 'always'` (cached data
+  renders while the revalidation runs); the Refresh button invalidates a query whose fetch
+  now always bypasses the cache.
+- Evidence: backend 104 tests OK (new `test_enrolled_refresh_flag_bypasses_cache` proves
+  `force` forwarding), frontend 22 tests OK, `npm run build` clean.
+- Could not verify against live Coursera data: the stored session (cookie file and browser
+  profile) has expired — "Coursera connected" in the sidebar was a cached verdict. The
+  account owner must click Reconnect / log in again; afterwards the new enrollment appears
+  on the next My Courses visit.
