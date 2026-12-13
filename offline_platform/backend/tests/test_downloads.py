@@ -15,6 +15,11 @@ from app.services import downloads
 
 
 class TargetParsingTests(unittest.TestCase):
+    def test_progress_regex_reads_tqdm_percentage(self):
+        self.assertEqual(downloads.PERCENT_PATTERN.search('██ [ 21%] 20/96 Crawling...').group(1), '21')
+        self.assertEqual(downloads.PERCENT_PATTERN.search('[100%] 1468/1468 Downloading...').group(1), '100')
+        self.assertIsNone(downloads.PERCENT_PATTERN.search('Starting downloader'))
+
     def test_course_url_is_accepted(self):
         self.assertEqual(
             downloads.parse_target('https://www.coursera.org/learn/machine-learning'),

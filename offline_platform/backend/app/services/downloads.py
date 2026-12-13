@@ -21,6 +21,7 @@ from . import importer
 from .settings import get_settings, path_setting
 
 SLUG_PATTERN = re.compile(r'^[a-z0-9][a-z0-9-]{1,120}$')
+PERCENT_PATTERN = re.compile(r'\[\s*(\d{1,3})\s*%\s*\]')
 ALLOWED_HOSTS = {'www.coursera.org', 'coursera.org'}
 SPEC_SEGMENTS = {'specializations', 'professional-certificates'}
 _active: dict[int, subprocess.Popen] = {}
@@ -211,7 +212,14 @@ def run_job(job_id: int) -> None:
             if not text:
                 continue
             _append_log(job_id, text)
-            progress = min(90.0, progress + 1.0)
+            # tqdm prints e.g. "[ 21%] 20/96 Crawling..." — map the real percentage
+            # into the 10..90 range instead of advancing one point per log line.
+            match = PERCENT_PATTERN.search(text)
+            if match:
+                reported = min(100.0, max(0.0, float(match.group(1))))
+                progress = max(progress, 10.0 + reported * 0.8)
+            else:
+                progress = min(90.0, progress + 0.2)
             _update(job_id, message=text[:300], progress=progress)
         code = process.wait()
     finally:

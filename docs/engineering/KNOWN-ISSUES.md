@@ -36,3 +36,12 @@ Repository: `FreemindTrader/dl_coursera` · Branch: `feature/jellyfin-nfo-and-ib
 | Quizzes were not downloaded for the certificate | By design | `--quiz` was not used, so accessible quizzes are `UNSUPPORTED` ("use --quiz") and locked ones are `ACCESS-RESTRICTED`. 42 + 156 of 418 items are in those categories. |
 | Episode duration can exceed source video end | Accepted limitation | One subtitle cue (`S06E07`) ends 0.761 s past the video/audio packets; the file is otherwise packet-identical to the source and within the `max(1 s, 0.5%)` tolerance. |
 | VLC playback was not used for verification | Environment limitation | VLC is not installed; FFmpeg/FFprobe 9.0.2 and XML parsing were used for all 110 outputs. |
+
+## 2026-12-13 — google-data-analytics download run
+
+| Issue | Status | Evidence / resolution |
+| --- | --- | --- |
+| Download hung indefinitely on a Coursera API request | Resolved | Job 1 stalled at 20/96 crawl for >5 min with one ESTABLISHED socket and no CPU/log activity. `dl_coursera_run.py` now sets `socket.setdefaulttimeout(60)` so requests without an explicit timeout fail instead of hanging. Job 2 restarted and crawled normally. |
+| Progress showed 90% within seconds | Resolved | `services/downloads.py` advanced progress `+1` per log line. It now parses tqdm's `[ NN%]` and maps it into 10..90, monotonically. Unit test added in `tests/test_downloads.py` (14 tests OK). |
+| Some lessons produce filenames like `01@.mp4` / `01@.srt` | Open — upstream data | Coursera's item title is empty for certain items; files contain real data (e.g. 8 KB SRT). Needs name fallback in the downloader and/or importer before the UI can label those lessons well. |
+| Platform download options omit downloader features | Open — feature gap | `DownloadOptions` exposes only quizzes, reading_audio, subtitles. The CLI also supports `--verify-download`, `--generate-audio-mp4`, `--export-media-library`, `--fetch-certificate`; to get "everything" in one click these need UI/API options. |

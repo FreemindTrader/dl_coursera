@@ -3,8 +3,13 @@ import argparse
 import os
 import pickle
 import json
+import socket
 import sys
 import textwrap
+
+# A stalled Coursera API response must not hang the whole download forever.
+# requests calls without an explicit timeout inherit this socket default.
+socket.setdefaulttimeout(60)
 
 import requests
 
