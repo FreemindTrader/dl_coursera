@@ -36,7 +36,18 @@ def import_cookies(payload: CourseraCookiesIn, db: Session = Depends(get_db)) ->
     except service.CourseraApiError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     service.invalidate_enrolled_cache()
-    return CourseraSessionOut(**service.session_status(settings))
+    # Deliberately no live validation here (no network on import); the UI verifies via
+    # GET /api/coursera/session or /api/auth/status.
+    path = service.cookies_path_for(settings)
+    from pathlib import Path as _Path
+
+    return CourseraSessionOut(
+        cookies_path=path,
+        cookies_exists=_Path(path).expanduser().is_file(),
+        authenticated=False,
+        user_id=None,
+        error=None,
+    )
 
 
 @router.get('/enrolled', response_model=CourseraEnrolledOut)

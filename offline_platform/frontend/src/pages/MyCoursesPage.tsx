@@ -4,19 +4,23 @@ import { Link, useNavigate } from 'react-router-dom';
 import {
   cancelDownload,
   createDownload,
-  fetchCourseraSession,
+  fetchAuthStatus,
   fetchCourses,
   fetchDownloads,
   fetchEnrolledCourses,
+  fetchPrograms,
   fetchSettings,
   retryDownload,
+  type AuthStatus,
   type CourseSummary,
   type DownloadJob,
   type EnrolledCourse,
+  type Program,
   type Settings,
 } from '../api';
-import { ErrorPanel, Spinner } from '../components/ui';
-import { buildCourseCards, stateLabels, type CourseCard, type CourseCardState } from '../lib/courseStates';
+import { DashboardCard } from '../components/DashboardCard';
+import { CourseThumb, ErrorPanel, ProgressBar, Spinner } from '../components/ui';
+import { buildCourseCards } from '../lib/courseStates';
 
 function downloadOptions(settings: Settings | undefined) {
   return {
@@ -26,207 +30,53 @@ function downloadOptions(settings: Settings | undefined) {
   };
 }
 
-const badgeTones: Record<CourseCardState, string> = {
-  available: 'bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300',
-  downloading: 'bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300',
-  preparing: 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300',
-  failed: 'bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300',
-  'not-started': 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300',
-  'in-progress': 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300',
-  completed: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300',
-};
-
-function DownloadBar({ card }: { card: CourseCard }) {
-  return (
-    <div className="mt-2 flex items-center gap-2">
-      <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
-        <div
-          className="h-full rounded-full bg-blue-500 transition-[width] duration-500"
-          style={{ width: `${Math.max(0, Math.min(100, card.download_progress))}%` }}
-        />
-      </div>
-      <span className="w-9 text-right text-xs font-medium text-slate-500 dark:text-slate-400">
-        {Math.round(card.download_progress)}%
-      </span>
-    </div>
-  );
-}
-
-function LearningBar({ card }: { card: CourseCard }) {
-  return (
-    <div className="mt-2 flex items-center gap-2">
-      <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
-        <div
-          className="h-full rounded-full bg-emerald-500 transition-[width] duration-500"
-          style={{ width: `${Math.max(0, Math.min(100, card.learning_progress))}%` }}
-        />
-      </div>
-      <span className="w-9 text-right text-xs font-medium text-slate-500 dark:text-slate-400">
-        {Math.round(card.learning_progress)}%
-      </span>
-    </div>
-  );
-}
-
-function Thumb({ card }: { card: CourseCard }) {
-  const to = card.local_course_id ? `/courses/${card.local_course_id}` : undefined;
-  const body = card.photo_url ? (
-    <img
-      src={card.photo_url}
-      alt=""
-      className="h-full w-full object-cover"
-      referrerPolicy="no-referrer"
-      onError={(event) => {
-        (event.currentTarget as HTMLImageElement).style.display = 'none';
-      }}
-    />
-  ) : (
-    <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-brand-800 to-brand-500">
-      <span className="text-2xl font-semibold tracking-wide text-white/90">
-        {card.title.split(/\s+/).slice(0, 3).map((word) => word[0]?.toUpperCase()).join('') || 'C'}
-      </span>
-    </div>
-  );
-  return (
-    <div className="block aspect-[16/9] overflow-hidden bg-slate-100 dark:bg-slate-800">
-      {to ? <Link to={to}>{body}</Link> : body}
-    </div>
-  );
-}
-
-function DashboardCard({
-  card,
-  onDownload,
-  onCancel,
-  onRetry,
-}: {
-  card: CourseCard;
-  onDownload: (slug: string) => void;
-  onCancel: (jobId: number) => void;
-  onRetry: (jobId: number) => void;
-}) {
-  const navigate = useNavigate();
-  const learnHref = `/courses/${card.local_course_id}/learn`;
-  const action = (() => {
-    switch (card.state) {
-      case 'available':
-        return (
-          <button className="btn-primary mt-4 w-full" onClick={() => onDownload(card.slug)}>
-            Download
-          </button>
-        );
-      case 'downloading':
-        return (
-          <button
-            className="btn-secondary mt-4 w-full"
-            onClick={() => card.job_id && onCancel(card.job_id)}
-          >
-            Cancel download
-          </button>
-        );
-      case 'preparing':
-        return null;
-      case 'failed':
-        return (
-          <button
-            className="btn-primary mt-4 w-full"
-            onClick={() => card.job_id && onRetry(card.job_id)}
-          >
-            Retry download
-          </button>
-        );
-      case 'not-started':
-        return (
-          <button
-            className="btn-primary mt-4 w-full"
-            onClick={() => navigate(learnHref)}
-            disabled={!card.local_course_id}
-          >
-            Start Learning
-          </button>
-        );
-      case 'in-progress':
-        return (
-          <button
-            className="btn-primary mt-4 w-full"
-            onClick={() => navigate(learnHref)}
-            disabled={!card.local_course_id}
-          >
-            Continue Learning
-          </button>
-        );
-      case 'completed':
-        return (
-          <button
-            className="btn-primary mt-4 w-full"
-            onClick={() => card.local_course_id && navigate(`/courses/${card.local_course_id}`)}
-            disabled={!card.local_course_id}
-          >
-            Review Course
-          </button>
-        );
-    }
-  })();
-
+function ProgramCard({ program }: { program: Program }) {
+  const to = `/programs/${encodeURIComponent(program.collection_slug)}`;
   return (
     <article className="card group flex flex-col overflow-hidden transition-shadow hover:shadow-lg">
-      <Thumb card={card} />
+      <Link to={to} className="block aspect-[16/9] overflow-hidden bg-slate-100 dark:bg-slate-800">
+        <CourseThumb course={{ id: 0, title: program.title, artwork_url: program.artwork_url }} />
+      </Link>
       <div className="flex flex-1 flex-col p-4">
-        {card.partner_name ? (
-          <p className="text-xs font-medium uppercase tracking-wide text-slate-500 dark:text-slate-400">
-            {card.partner_name}
-          </p>
-        ) : null}
-        {card.local_course_id ? (
-          <Link
-            to={`/courses/${card.local_course_id}`}
-            className="text-base font-semibold leading-snug text-slate-900 group-hover:text-brand-700 dark:text-slate-100 dark:group-hover:text-brand-300"
-          >
-            {card.title}
-          </Link>
-        ) : (
-          <p className="text-base font-semibold leading-snug text-slate-900 dark:text-slate-100">{card.title}</p>
-        )}
-        {card.description ? (
-          <p className="mt-1 line-clamp-2 text-sm text-slate-600 dark:text-slate-400">{card.description}</p>
-        ) : null}
-        <span className={`mt-3 inline-flex w-fit rounded px-2 py-0.5 text-[11px] font-semibold ${badgeTones[card.state]}`}>
-          {stateLabels[card.state]}
-        </span>
-
-        {(card.state === 'downloading' || card.state === 'preparing') ? (
-          <>
-            <DownloadBar card={card} />
-            {card.job_message ? (
-              <p className="mt-1 line-clamp-1 text-xs text-slate-500 dark:text-slate-400" title={card.job_message}>
-                {card.job_message}
-              </p>
-            ) : null}
-          </>
-        ) : null}
-
-        {['not-started', 'in-progress', 'completed'].includes(card.state) ? (
-          <>
-            <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">
-              Learning Progress: {Math.round(card.learning_progress)}%
-            </p>
-            <LearningBar card={card} />
-          </>
-        ) : null}
-
-        {card.state === 'failed' && card.job_message ? (
-          <p className="mt-3 text-xs text-rose-700 dark:text-rose-400">{card.job_message}</p>
-        ) : null}
-
-        {card.state === 'preparing' ? (
-          <Link to="/downloads" className="btn-secondary mt-4 w-full">
-            View import status
-          </Link>
-        ) : null}
-
-        {action}
+        <p className="text-xs font-medium uppercase tracking-wide text-brand-700 dark:text-brand-300">
+          Specialization · {program.course_count} courses
+        </p>
+        <Link to={to} className="text-base font-semibold leading-snug text-slate-900 group-hover:text-brand-700 dark:text-slate-100 dark:group-hover:text-brand-300">
+          {program.title}
+        </Link>
+        <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">
+          Learning Progress: {Math.round(program.progress_percent)}%
+        </p>
+        <div className="mt-2 flex items-center gap-2">
+          <ProgressBar value={program.progress_percent} />
+        </div>
+        <Link to={to} className="btn-primary mt-4 w-full">
+          View Courses
+        </Link>
       </div>
     </article>
+  );
+}
+
+function AuthBanner({ auth }: { auth: AuthStatus | undefined }) {
+  const navigate = useNavigate();
+  if (!auth || auth.authenticated || auth.login_in_progress) return null;
+  return (
+    <div className="mt-6 rounded-xl border border-amber-300 bg-amber-50 p-5 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200">
+      <p className="font-semibold">
+        {auth.cookies_exists ? 'Your Coursera session has expired' : 'Coursera is not connected'}
+      </p>
+      <p className="mt-1">
+        {auth.error ?? 'Log in to see your enrolled courses and download new ones.'} Downloaded
+        courses below remain fully available offline.
+      </p>
+      <div className="mt-3 flex flex-wrap gap-2">
+        <button className="btn-primary" onClick={() => navigate('/login')}>
+          {auth.cookies_exists ? 'Reconnect to Coursera' : 'Login to Coursera'}
+        </button>
+        <Link to="/slug-dl" className="btn-secondary">Download by slug instead</Link>
+      </div>
+    </div>
   );
 }
 
@@ -234,9 +84,14 @@ export function MyCoursesPage() {
   const queryClient = useQueryClient();
   const [query, setQuery] = useState('');
 
-  const session = useQuery({ queryKey: ['coursera', 'session'], queryFn: fetchCourseraSession });
+  const auth = useQuery<AuthStatus>({
+    queryKey: ['auth'],
+    queryFn: () => fetchAuthStatus(true),
+    refetchInterval: 15_000,
+  });
   const enrolled = useQuery({ queryKey: ['coursera', 'enrolled'], queryFn: () => fetchEnrolledCourses() });
   const courses = useQuery({ queryKey: ['courses'], queryFn: () => fetchCourses() });
+  const programs = useQuery({ queryKey: ['programs'], queryFn: fetchPrograms });
   const settings = useQuery({ queryKey: ['settings'], queryFn: fetchSettings });
   const jobs = useQuery<DownloadJob[]>({
     queryKey: ['downloads'],
@@ -248,6 +103,7 @@ export function MyCoursesPage() {
     void queryClient.invalidateQueries({ queryKey: ['coursera', 'enrolled'] });
     void queryClient.invalidateQueries({ queryKey: ['downloads'] });
     void queryClient.invalidateQueries({ queryKey: ['courses'] });
+    void queryClient.invalidateQueries({ queryKey: ['programs'] });
     void queryClient.invalidateQueries({ queryKey: ['health'] });
   };
 
@@ -286,14 +142,31 @@ export function MyCoursesPage() {
     );
   }, [cards, query]);
 
-  if (enrolled.isLoading || courses.isLoading) {
+  const programCards = useMemo(() => {
+    const list = programs.data?.programs ?? [];
+    const needle = query.trim().toLowerCase();
+    return needle
+      ? list.filter((program) => program.title.toLowerCase().includes(needle))
+      : list;
+  }, [programs.data, query]);
+
+  const programSlugs = useMemo(
+    () => new Set((programs.data?.programs ?? []).flatMap((program) => program.courses.map((course) => course.slug))),
+    [programs.data],
+  );
+  const standalone = useMemo(
+    () => localOnly.filter((card) => !programSlugs.has(card.slug)),
+    [localOnly, programSlugs],
+  );
+
+  if (enrolled.isLoading || courses.isLoading || programs.isLoading) {
     return <div className="mx-auto max-w-7xl px-4 py-8"><Spinner label="Loading your courses…" /></div>;
   }
   if (enrolled.isError) {
     return <div className="mx-auto max-w-7xl px-4 py-8"><ErrorPanel error={enrolled.error} retry={() => enrolled.refetch()} /></div>;
   }
 
-  const authenticated = Boolean(enrolled.data?.authenticated);
+  const hasContent = filtered.length > 0 || programCards.length > 0 || standalone.length > 0;
 
   return (
     <div className="mx-auto w-full max-w-7xl px-4 py-8 sm:px-6">
@@ -301,15 +174,15 @@ export function MyCoursesPage() {
         <div>
           <h1 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-100">My Courses</h1>
           <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-            Download Coursera courses and continue learning them offline.
+            Your learning programs, enrolled courses and downloads — download and continue learning offline.
           </p>
         </div>
         <div className="flex items-center gap-2">
           <input
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="Search enrolled courses"
-            aria-label="Search enrolled courses"
+            placeholder="Search courses and programs"
+            aria-label="Search courses and programs"
             className="w-56 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
           />
           <button
@@ -317,6 +190,8 @@ export function MyCoursesPage() {
             onClick={() => {
               void queryClient.invalidateQueries({ queryKey: ['coursera', 'enrolled'] });
               void queryClient.invalidateQueries({ queryKey: ['courses'] });
+              void queryClient.invalidateQueries({ queryKey: ['programs'] });
+              void queryClient.invalidateQueries({ queryKey: ['auth'] });
             }}
           >
             Refresh
@@ -324,39 +199,48 @@ export function MyCoursesPage() {
         </div>
       </div>
 
-      {!authenticated ? (
-        <div className="mt-6 rounded-xl border border-amber-300 bg-amber-50 p-5 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200">
-          <p className="font-semibold">Coursera account not connected</p>
-          <p className="mt-1">
-            {enrolled.data?.error ?? 'Import your Coursera cookies to see your enrolled courses.'} You can still
-            learn courses already in your library and download by slug on the Course Slug DL page.
-          </p>
-          <Link to="/settings" className="btn-secondary mt-3 inline-flex">Open Settings to import cookies</Link>
-        </div>
-      ) : null}
+      <AuthBanner auth={auth.data} />
 
-      {filtered.length > 0 || localOnly.length > 0 ? (
+      {hasContent ? (
         <>
-          <div className="mt-6 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-            {filtered.map((card) => (
-              <DashboardCard
-                key={card.slug}
-                card={card}
-                onDownload={(slug) => download.mutate(slug)}
-                onCancel={(jobId) => cancel.mutate(jobId)}
-                onRetry={(jobId) => retry.mutate(jobId)}
-              />
-            ))}
-          </div>
+          {programCards.length > 0 ? (
+            <section className="mt-8">
+              <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100">Specializations & Certificates</h2>
+              <div className="mt-4 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                {programCards.map((program) => (
+                  <ProgramCard key={program.collection_slug} program={program} />
+                ))}
+              </div>
+            </section>
+          ) : null}
 
-          {localOnly.length > 0 ? (
+          {filtered.length > 0 ? (
+            <section className={programCards.length > 0 ? 'mt-10' : 'mt-8'}>
+              {programCards.length > 0 ? (
+                <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100">Enrolled courses</h2>
+              ) : null}
+              <div className="mt-4 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                {filtered.map((card) => (
+                  <DashboardCard
+                    key={card.slug}
+                    card={card}
+                    onDownload={(slug) => download.mutate(slug)}
+                    onCancel={(jobId) => cancel.mutate(jobId)}
+                    onRetry={(jobId) => retry.mutate(jobId)}
+                  />
+                ))}
+              </div>
+            </section>
+          ) : null}
+
+          {standalone.length > 0 ? (
             <section className="mt-10">
-              <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100">In your library, not in current enrollment</h2>
+              <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100">Downloaded courses</h2>
               <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-                Downloaded courses that are no longer listed in your Coursera enrollment. They stay fully accessible.
+                Courses in your local library. They stay fully accessible without a Coursera connection.
               </p>
               <div className="mt-4 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-                {localOnly.map((card) => (
+                {standalone.map((card) => (
                   <DashboardCard
                     key={card.slug}
                     card={card}
@@ -371,16 +255,13 @@ export function MyCoursesPage() {
         </>
       ) : (
         <div className="mt-6 rounded-xl border border-dashed border-slate-300 bg-white p-10 text-center dark:border-slate-700 dark:bg-slate-900">
-          <p className="text-base font-semibold text-slate-800 dark:text-slate-200">No enrolled courses found</p>
+          <p className="text-base font-semibold text-slate-800 dark:text-slate-200">Nothing here yet</p>
           <p className="mx-auto mt-2 max-w-xl text-sm text-slate-600 dark:text-slate-400">
-            Connect your Coursera account in Settings, or download a course by its slug.
+            Log in to Coursera to see your enrolled courses, or download a course by its slug.
           </p>
+          <Link to="/login" className="btn-primary mt-5 inline-flex">Login to Coursera</Link>
         </div>
       )}
-
-      {session.data && !session.data.authenticated && session.data.error ? (
-        <p className="mt-4 text-xs text-slate-500 dark:text-slate-400">{session.data.error}</p>
-      ) : null}
     </div>
   );
 }

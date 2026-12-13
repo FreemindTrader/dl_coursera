@@ -1,6 +1,17 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
-import { fetchCourseraSession, fetchSettings, importCourseraCookies, rescanLibrary, saveSettings, type CourseraSession, type Settings } from '../api';
+import { Link, useNavigate } from 'react-router-dom';
+import {
+  fetchAuthStatus,
+  fetchSettings,
+  importCourseraCookies,
+  logoutCoursera,
+  rescanLibrary,
+  saveSettings,
+  validateAuth,
+  type AuthStatus,
+  type Settings,
+} from '../api';
 import { ErrorPanel, Spinner } from '../components/ui';
 
 type Editable = Pick<
@@ -17,8 +28,13 @@ type Editable = Pick<
 
 export function SettingsPage() {
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
   const settings = useQuery({ queryKey: ['settings'], queryFn: fetchSettings });
-  const session = useQuery({ queryKey: ['coursera', 'session'], queryFn: fetchCourseraSession });
+  const session = useQuery<AuthStatus>({
+    queryKey: ['auth'],
+    queryFn: () => fetchAuthStatus(true),
+    refetchInterval: 15_000,
+  });
   const [form, setForm] = useState<Editable | null>(null);
   const [cookieText, setCookieText] = useState('');
 
@@ -48,9 +64,16 @@ export function SettingsPage() {
 
   const importCookies = useMutation({
     mutationFn: (content: string) => importCourseraCookies(content),
-    onSuccess: (data: CourseraSession) => {
+    onSuccess: () => {
       setCookieText('');
-      queryClient.setQueryData(['coursera', 'session'], data);
+      void queryClient.invalidateQueries({ queryKey: ['auth'] });
+    },
+  });
+
+  const logout = useMutation({
+    mutationFn: logoutCoursera,
+    onSuccess: (data: AuthStatus) => {
+      queryClient.setQueryData(['auth'], data);
       void queryClient.invalidateQueries({ queryKey: ['coursera', 'enrolled'] });
     },
   });
@@ -151,42 +174,77 @@ export function SettingsPage() {
       <section className="card mt-6 space-y-4 p-5">
         <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">Coursera account</h2>
         {session.data ? (
-          <p className={`text-sm ${session.data.authenticated ? 'text-emerald-700' : 'text-amber-700'}`}>
-            {session.data.authenticated
-              ? `Connected as Coursera user ${session.data.user_id}.`
-              : (session.data.error ?? 'Not connected.')}
-          </p>
+          <div>
+            <p className={`text-sm font-medium ${session.data.authenticated ? 'text-emerald-700' : 'text-amber-700'}`}>
+              {session.data.login_in_progress
+                ? 'Login in progress…'
+                : session.data.authenticated
+                  ? `Connected${session.data.user_id ? ` — user ${session.data.user_id}` : ''}`
+                  : (session.data.error ?? 'Not connected.')}
+            </p>
+            {session.data.validated_at ? (
+              <p className="mt-1 text-xs text-slate-500">
+                Last validated: {new Date(session.data.validated_at).toLocaleString()}
+              </p>
+            ) : null}
+            <div className="mt-3 flex flex-wrap gap-2">
+              <button className="btn-primary" onClick={() => navigate('/login')} disabled={session.data.login_in_progress}>
+                {session.data.cookies_exists && !session.data.authenticated ? 'Reconnect to Coursera' : session.data.authenticated ? 'Login again (switch account)' : 'Login to Coursera'}
+              </button>
+              {session.data.authenticated ? (
+                <button className="btn-secondary" onClick={() => logout.mutate()} disabled={logout.isPending}>
+                  {logout.isPending ? 'Logging out…' : 'Logout'}
+                </button>
+              ) : null}
+              <button
+                className="btn-secondary"
+                onClick={() => validateAuth().then((data) => queryClient.setQueryData(['auth'], data))}
+                disabled={!session.data.cookies_exists}
+              >
+                Validate session now
+              </button>
+            </div>
+            <p className="mt-2 text-xs text-slate-500">
+              Logout removes the stored session on this device only; it does not sign you out of coursera.org.
+              Downloaded courses and learning progress are kept.
+            </p>
+          </div>
         ) : (
-          <Spinner label="Checking session…" />
+          <Spinner label="Checking account…" />
         )}
-        <div>
-          <label className="block text-sm font-medium text-slate-700" htmlFor="cookie-import">
-            Import cookies
-          </label>
-          <textarea
-            id="cookie-import"
-            value={cookieText}
-            onChange={(event) => setCookieText(event.target.value)}
-            rows={4}
-            placeholder="Paste the Netscape cookies file contents or the document.cookie header containing CAUTH."
-            className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-xs focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-100"
-          />
-          <p className="mt-1 text-xs text-slate-500">
-            Saved to the cookies file path above. The contents are never displayed or logged after import.
-          </p>
-        </div>
-        <button
-          className="btn-primary"
-          type="button"
-          disabled={!cookieText.trim() || importCookies.isPending}
-          onClick={() => importCookies.mutate(cookieText)}
-        >
-          {importCookies.isPending ? 'Validating…' : 'Import cookies and verify session'}
-        </button>
-        {importCookies.isError ? <ErrorPanel error={importCookies.error} /> : null}
-        {importCookies.isSuccess ? (
-          <p className="text-xs text-emerald-700">Cookies imported and session verified.</p>
-        ) : null}
+        {logout.isError ? <ErrorPanel error={logout.error} /> : null}
+
+        <details className="mt-2">
+          <summary className="cursor-pointer text-xs font-medium text-slate-500">
+            Advanced: import a cookies file manually (not required with interactive login)
+          </summary>
+          <div className="mt-2">
+            <textarea
+              id="cookie-import"
+              value={cookieText}
+              onChange={(event) => setCookieText(event.target.value)}
+              rows={4}
+              placeholder="Paste the Netscape cookies file contents or the document.cookie header containing CAUTH."
+              className="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-xs focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-100"
+            />
+            <button
+              className="btn-secondary mt-2"
+              type="button"
+              disabled={!cookieText.trim() || importCookies.isPending}
+              onClick={() => importCookies.mutate(cookieText)}
+            >
+              {importCookies.isPending ? 'Saving…' : 'Save cookies file'}
+            </button>
+            {importCookies.isError ? <ErrorPanel error={importCookies.error} /> : null}
+            <p className="mt-1 text-xs text-slate-500">
+              Saved to the cookies file path above. The contents are never displayed or logged after import.
+            </p>
+          </div>
+        </details>
+        <p className="text-xs text-slate-500">
+          Session metadata lives under the backend data directory (outside Git). See{' '}
+          <Link to="/login" className="underline">the login page</Link> for the full workflow.
+        </p>
       </section>
     </div>
   );

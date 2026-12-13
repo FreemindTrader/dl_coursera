@@ -15,6 +15,8 @@ from ..schemas import (
     ImportResultOut,
     LessonOut,
     ModuleOut,
+    ProgramListOut,
+    ProgramOut,
     ResourceOut,
     SearchOut,
 )
@@ -74,6 +76,43 @@ def courses(
         db, query=q, collection=collection, limit=limit, offset=offset
     )
     return CourseListOut(courses=summaries, total=total)
+
+
+@router.get('/programs', response_model=ProgramListOut)
+def programs(
+    db: Session = Depends(get_db),
+) -> ProgramListOut:
+    """Group downloaded courses into programs (specializations / certificates).
+
+    Membership comes from the collection metadata written by the importer from real archive
+    data — never from title similarity.
+    """
+    summaries, _total = list_course_summaries(db, limit=500)
+    groups: dict[str, list] = {}
+    for summary in summaries:
+        if summary.collection_slug:
+            groups.setdefault(summary.collection_slug, []).append(summary)
+    result = []
+    for slug, members in groups.items():
+        title = next((m.collection_title for m in members if m.collection_title), slug)
+        artwork = next((m.artwork_url for m in members if m.artwork_url), None)
+        lesson_total = sum(m.lesson_count for m in members)
+        completed_total = sum(m.completed_count for m in members)
+        progress = (completed_total / lesson_total * 100.0) if lesson_total else 0.0
+        last_accessed = max((m.last_accessed for m in members if m.last_accessed), default=None)
+        result.append(ProgramOut(
+            collection_slug=slug,
+            title=title,
+            course_count=len(members),
+            artwork_url=artwork,
+            lesson_count=lesson_total,
+            completed_count=completed_total,
+            progress_percent=round(progress, 1),
+            last_accessed=last_accessed,
+            courses=members,
+        ))
+    result.sort(key=lambda program: (-(program.last_accessed is not None), program.title))
+    return ProgramListOut(programs=result, total=len(result))
 
 
 @router.get('/courses/{course_id}', response_model=CourseDetailOut)

@@ -80,6 +80,23 @@ class CourseDetailOut(CourseSummaryOut):
     modules: list[ModuleOut] = Field(default_factory=list)
 
 
+class ProgramOut(BaseModel):
+    collection_slug: str
+    title: str
+    course_count: int = 0
+    artwork_url: str | None = None
+    lesson_count: int = 0
+    completed_count: int = 0
+    progress_percent: float = 0.0
+    last_accessed: dt.datetime | None = None
+    courses: list[CourseSummaryOut] = Field(default_factory=list)
+
+
+class ProgramListOut(BaseModel):
+    programs: list[ProgramOut]
+    total: int
+
+
 class CourseListOut(BaseModel):
     courses: list[CourseSummaryOut]
     total: int

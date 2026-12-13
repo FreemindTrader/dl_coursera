@@ -430,3 +430,34 @@ State: INTEGRATION VERIFIED (backend + frontend tests and build pass; live UI ve
   upstream-style resolution/concurrency/delay settings (CLI does not support them and
   downloader internals are off-limits without authorization).
 - Push/deploy remain unauthorized.
+
+## 2026-12-13 — Interactive login, persistent auth, specialization hierarchy (same branch)
+
+State: INTEGRATION VERIFIED (96 backend tests OK, 22 frontend tests OK, build clean; live server verified login flow, auth status, program hierarchy with real library data).
+
+### Implemented
+
+- Auth: Playwright headful login reproducing the Rust GUI workflow (embedded browser at
+  coursera.org/?authMode=login, poll for HttpOnly CAUTH, close, save Netscape cookies to the
+  configured cookies_path, validate via adminUserPermissions.v1, store valueless metadata in
+  data/auth/session.json). Endpoints /api/auth/{login,cancel,logout,status,validate}.
+  Cancel/timeout paths; 409 on concurrent login; fixed a Lock-deadlock found by tests.
+- Downloader integration: run_job fast-fails with "Coursera authentication failed" when the
+  stored session is rejected; dl_coursera CLI unchanged.
+- UI: left sidebar with account area (status/Login/Reconnect/Logout), login page with live
+  phase feedback, expired-session banner on My Courses; cookie paste demoted to Advanced
+  fallback.
+- Hierarchy: GET /api/library/programs (metadata-driven collection grouping) + ProgramPage
+  with breadcrumbs, program overview, Download All, member course cards.
+- Reference: docs/engineering/rust-gui-login-analysis.md (verified Rust login facts),
+  docs/engineering/interactive-login-implementation.md (full report).
+
+### Evidence
+
+- Backend 96 tests OK (tests/test_auth.py new); frontend 22 OK; build clean.
+- Live: login POST opened Chromium at coursera.org (phase waiting), cancel closed it; status
+  correctly reports the expired stored session without retry loops; programs endpoint groups
+  real specializations (IBM AI Enterprise Workflow 6 courses/304 lessons etc.); screenshots
+  captured of login, dashboard hierarchy and program details.
+- Actual Coursera sign-in pending user interaction (credentials/MFA belong to the account
+  owner). Push/deploy remain unauthorized.

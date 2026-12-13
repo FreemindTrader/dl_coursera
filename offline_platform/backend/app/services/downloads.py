@@ -159,6 +159,23 @@ def run_job(job_id: int) -> None:
         settings = get_settings(session)
         python = settings.get('downloader_python') or 'python'
         cookies_path = path_setting(settings, 'cookies_path')
+        slug = job.slug
+
+        # The platform owns authentication: fail fast with an actionable message when the
+        # stored session is missing or rejected, instead of letting the scraper error out.
+        if cookies_path:
+            from . import auth_manager, coursera_api
+
+            try:
+                auth_manager.validate_for_download(settings, config.DATA_DIR)
+            except coursera_api.CourseraAuthError as exc:
+                job.status = 'failed'
+                job.message = 'Coursera authentication failed'
+                job.error = str(exc)
+                job.finished_at = dt.datetime.now(dt.timezone.utc)
+                session.commit()
+                return
+
         try:
             options = json.loads(job.options_json or '{}')
         except ValueError:

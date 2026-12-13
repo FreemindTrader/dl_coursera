@@ -276,3 +276,52 @@ export function fetchEnrolledCourses(q = ''): Promise<EnrolledCourses> {
 export function inspectSlug(slug: string): Promise<Inspection> {
   return apiSend('/api/coursera/inspect', 'POST', { slug });
 }
+
+export type AuthStatus = {
+  cookies_path: string;
+  cookies_exists: boolean;
+  authenticated: boolean;
+  user_id: string | null;
+  error: string | null;
+  login_in_progress: boolean;
+  phase: 'idle' | 'opening' | 'waiting' | 'verifying' | 'success' | 'failed' | 'cancelled';
+  login_error: string | null;
+  validated_at: string | null;
+  expires_at: number | null;
+};
+
+export function fetchAuthStatus(validate = true): Promise<AuthStatus> {
+  return apiGet(`/api/auth/status?validate=${validate ? '1' : '0'}`);
+}
+
+export function startLogin(): Promise<AuthStatus> {
+  return apiSend('/api/auth/login', 'POST');
+}
+
+export function cancelLogin(): Promise<AuthStatus> {
+  return apiSend('/api/auth/cancel', 'POST');
+}
+
+export function logoutCoursera(): Promise<AuthStatus> {
+  return apiSend('/api/auth/logout', 'POST');
+}
+
+export function validateAuth(): Promise<AuthStatus> {
+  return apiGet('/api/auth/validate');
+}
+
+export type Program = {
+  collection_slug: string;
+  title: string;
+  course_count: number;
+  artwork_url: string | null;
+  lesson_count: number;
+  completed_count: number;
+  progress_percent: number;
+  last_accessed: string | null;
+  courses: CourseSummary[];
+};
+
+export function fetchPrograms(): Promise<{ programs: Program[]; total: number }> {
+  return apiGet('/api/library/programs');
+}

@@ -11,7 +11,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import config
-from .api import health, routes_coursera, routes_downloads, routes_library, routes_media, routes_progress, routes_settings
+from .api import health, routes_auth, routes_coursera, routes_downloads, routes_library, routes_media, routes_progress, routes_settings
 from .database import SessionLocal, init_db
 from .models import Course
 
@@ -70,6 +70,7 @@ def create_app() -> FastAPI:
     app.include_router(routes_settings.router)
     app.include_router(routes_downloads.router)
     app.include_router(routes_coursera.router)
+    app.include_router(routes_auth.router)
 
     assets_dir = config.FRONTEND_DIST / 'assets'
     if assets_dir.is_dir():
