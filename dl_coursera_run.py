@@ -3,9 +3,11 @@ import argparse
 import os
 import pickle
 import json
+import re
 import socket
 import sys
 import textwrap
+from urllib.parse import unquote
 
 # A stalled Coursera API response must not hang the whole download forever.
 # requests calls without an explicit timeout inherit this socket default.
@@ -319,10 +321,89 @@ def _report_download_failures(failures):
         '#Download failures: %d task(s) did not complete after all retries',
         len(failures),
     )
-    for task, tb_msg in failures:
-        filename = (task.kwargs or {}).get('filename', '?')
-        last_line = (tb_msg or '').strip().splitlines()[-1] if tb_msg else ''
+    # DownloaderBuiltin.download() returns a list of task kwargs dicts.
+    # Accept (task, traceback) tuples too for callers using TaskScheduler.wait() directly.
+    for failure in failures:
+        if isinstance(failure, dict):
+            filename = failure.get('filename', '?')
+            last_line = ''
+        else:
+            task, tb_msg = failure
+            filename = (task.kwargs or {}).get('filename', '?')
+            last_line = (tb_msg or '').strip().splitlines()[-1] if tb_msg else ''
         logging.error('[download-failed] %s: %s', filename, last_line)
+
+
+def _signed_asset_suffix(value):
+    """Normalise a signed Coursera asset name to its expiry/hmac suffix."""
+
+    text = unquote(str(value or '')).replace('&amp;', '&')
+    marker = text.find('expiry=')
+    if marker < 0:
+        return ''
+    start = marker
+    while start > 0 and text[start - 1] in '_?&':
+        start -= 1
+    return text[start:].casefold()
+
+
+_SIGNED_ASSET_REF = re.compile(r'([^\s"\'<>/]*expiry[^\s"\'<>/]*)', re.IGNORECASE)
+
+
+def _rewrite_asset_references(outdir, slug):
+    """Point stored HTML at filenames shortened for Windows' per-component path limit."""
+    root = os.path.join(outdir, slug)
+    mapping = {}
+    for base, _dirs, files in os.walk(root):
+        if '.filename-map.json' in files:
+            try:
+                with open(os.path.join(base, '.filename-map.json'), encoding='utf-8') as f:
+                    mapping.update(json.load(f))
+            except (OSError, ValueError):
+                pass
+    if not mapping:
+        return
+    # Coursera sometimes serves HTML with an older signed basename than the asset
+    # list used for the download. Both share the same expiry/hmac suffix, so use it
+    # to repair those stale references too.
+    signatures = {}
+    for old, new in mapping.items():
+        signature = _signed_asset_suffix(old)
+        if not signature:
+            continue
+        if signature in signatures and signatures[signature] != new:
+            signatures[signature] = None
+        else:
+            signatures.setdefault(signature, new)
+    signatures = {key: value for key, value in signatures.items() if value}
+
+    def replace_signed(match):
+        token = match.group(1)
+        new = signatures.get(_signed_asset_suffix(token))
+        return new if new and token != new else token
+
+    rewritten = 0
+    for base, _dirs, files in os.walk(root):
+        for name in files:
+            if not name.lower().endswith('.html'):
+                continue
+            path = os.path.join(base, name)
+            try:
+                with open(path, encoding='utf-8') as f:
+                    text = f.read()
+                updated = text
+                for old, new in mapping.items():
+                    if old in updated:
+                        updated = updated.replace(old, new)
+                if signatures:
+                    updated = _SIGNED_ASSET_REF.sub(replace_signed, updated)
+                if updated != text:
+                    with open(path, 'w', encoding='utf-8') as f:
+                        f.write(updated)
+                    rewritten += 1
+            except (OSError, UnicodeError) as exc:
+                logging.warning('[assets] could not rewrite %s: %s', path, exc)
+    logging.info('[assets] rewrote %d HTML files for %d shortened names', rewritten, len(mapping))
 
 
 def _completeness_report_path(outdir, slug):
@@ -729,6 +810,7 @@ def main():
     )
 
     download_failures = download(dl_tasks)
+    _rewrite_asset_references(outdir, slug)
     _report_download_failures(download_failures)
 
     _postprocess_reading_audio(

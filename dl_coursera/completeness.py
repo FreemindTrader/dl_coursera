@@ -444,6 +444,24 @@ def _file_names(directory):
         return []
 
 
+def _filename_map(directory):
+    """Read the downloader's original-name -> stored-name map for one directory."""
+
+    path = os.path.join(directory, '.filename-map.json')
+    try:
+        with open(path, encoding='utf-8') as ifs:
+            data = json.load(ifs)
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(data, dict):
+        return {}
+    return {
+        str(old): str(new)
+        for old, new in data.items()
+        if isinstance(old, str) and isinstance(new, str) and new
+    }
+
+
 def _asset_candidates(name):
     raw = str(name or '')
     candidates = {sanitize_asset_name(raw)}
@@ -455,14 +473,19 @@ def _asset_candidates(name):
 
 def _has_asset(directory, name):
     entries = {entry.casefold(): entry for entry in _file_names(directory)}
-    for expected in _asset_candidates(name):
-        if expected.casefold() in entries:
+    candidates = {candidate.casefold() for candidate in _asset_candidates(name)}
+    if candidates.intersection(entries):
+        return True
+    # Names longer than Windows' per-component limit are stored under a shortened
+    # filename; the downloader records that substitution beside the asset files.
+    for old, new in _filename_map(directory).items():
+        mapped = {candidate.casefold() for candidate in _asset_candidates(old)}
+        if candidates.intersection(mapped) and new.casefold() in entries:
             return True
+    for expected in candidates:
         stem, extension = os.path.splitext(expected)
         for folded in entries:
-            if folded.startswith(stem.casefold() + ' (') and folded.endswith(
-                extension.casefold()
-            ):
+            if folded.startswith(stem + ' (') and folded.endswith(extension):
                 return True
     return False
 

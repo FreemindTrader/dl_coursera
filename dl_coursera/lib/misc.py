@@ -12,6 +12,25 @@ def change_ext(filename, ext):
     return os.path.splitext(filename)[0] + ('' if ext == '' else '.' + ext)
 
 
+def safe_component(name, *, max_length=100):
+    """Keep filename components under Windows' 255-character per-component limit.
+
+    Long Coursera asset URLs embed expiry/hmac text in the basename; a short hash keeps
+    names unique while the stored HTML references are rewritten to match.
+    """
+    import hashlib
+
+    name = str(name)
+    if len(name) <= max_length:
+        return name
+    digest = hashlib.sha1(name.encode('utf-8')).hexdigest()[:12]
+    stem, dot, ext = name.rpartition('.')
+    if not stem or len(ext) > 8:
+        stem, ext = name, ''
+    keep = max(8, max_length - len(digest) - len(ext) - 2)
+    return '%s-%s%s' % (stem[:keep], digest, ('.' + ext) if ext else '')
+
+
 def url_basename(url, *, _d={}):
     import re
     from urllib.parse import urlparse
@@ -20,7 +39,7 @@ def url_basename(url, *, _d={}):
         _d['pat'] = re.compile(r'([^/]*)$')
 
     match = _d['pat'].search(urlparse(url).path)
-    return match.group(1)
+    return safe_component(match.group(1))
 
 
 class TmpFile:

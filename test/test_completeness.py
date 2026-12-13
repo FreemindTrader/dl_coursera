@@ -6,10 +6,14 @@ import tempfile
 import unittest
 
 from dl_coursera.completeness import (
+    _has_asset,
+    _missing_cached_assets,
     cached_inventory,
     verify_and_report,
     verify_course,
 )
+from dl_coursera.lib.misc import safe_component
+from dl_coursera_run import _rewrite_asset_references
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCRIPT = os.path.join(REPO, 'dl_coursera_run.py')
@@ -530,6 +534,44 @@ class DuplicateSlugAndLinkTests(unittest.TestCase):
         by_id = {entry['id']: entry for entry in report['items']}
         self.assertEqual(by_id['reading-1']['missing_assets'], [])
         self.assertEqual(by_id['reading-1']['content']['local_refs'], 0)
+
+
+class AssetRewriteTests(unittest.TestCase):
+    def test_stale_signed_reference_is_repaired_to_shortened_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            item = os.path.join(tmp, 'course', '01@lesson', '01@item')
+            original = 'A' * 260 + '_expiry=1737504000000&hmac=abc'
+            shortened = safe_component(original)
+            stale = 'B' * 200 + '_expiry%3D1737504000000%26hmac%3Dabc'
+            _write(
+                os.path.join(item, '.filename-map.json'),
+                json.dumps({original: shortened}),
+            )
+            html = os.path.join(item, '01@item.html')
+            _write(html, '<html><img src="%s"></html>' % stale)
+            _rewrite_asset_references(tmp, 'course')
+            with open(html, encoding='utf-8') as ifs:
+                updated = ifs.read()
+            self.assertIn(shortened, updated)
+            self.assertNotIn(stale, updated)
+
+
+class ShortenedAssetTests(unittest.TestCase):
+    def test_filename_map_marks_shortened_asset_as_present(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            original = 'A' * 260 + '_expiry=1737504000000&hmac=abc'
+            shortened = safe_component(original)
+            _write(os.path.join(tmp, shortened), b'PNG')
+            _write(
+                os.path.join(tmp, '.filename-map.json'),
+                json.dumps({original: shortened}),
+            )
+            encoded = original.replace('=', '%3D').replace('&', '%26')
+            self.assertTrue(_has_asset(tmp, original))
+            self.assertTrue(_has_asset(tmp, encoded))
+            self.assertEqual(
+                _missing_cached_assets(tmp, {'assets': [original, encoded]}), []
+            )
 
 
 if __name__ == '__main__':

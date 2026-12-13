@@ -1,6 +1,7 @@
 import subprocess
 import os
 import sys
+import json
 import logging
 import shutil
 import re
@@ -65,23 +66,58 @@ class DownloaderTS(Downloader):
 
 
 class DownloaderBuiltin(DownloaderTS):
-    def _dl(self, *, url, filename):
-        os.makedirs(os.path.dirname(filename), exist_ok=True)
+    @staticmethod
+    def _long_path(path):
+        """Windows extended-length path for Coursera's deep nests + long asset hashes."""
+        if os.name != 'nt':
+            return path
+        absolute = os.path.abspath(path)
+        return '\\\\?\\' + absolute if not absolute.startswith('\\\\?\\') else absolute
 
-        partial = filename + '.part'
+    def _dl(self, *, url, filename):
+        from .lib.misc import safe_component
+
+        # Cached crawl tasks can carry >255-char URL-derived leaf names; Windows rejects
+        # those regardless of the \\?\ prefix. Truncate and record the mapping so the
+        # stored HTML can be rewritten to point at the file we actually wrote.
+        directory, leaf = os.path.split(filename)
+        safe_leaf = safe_component(leaf)
+        safe_filename = os.path.join(directory, safe_leaf)
+        if safe_leaf != leaf:
+            self._record_name_mapping(directory, leaf, safe_leaf)
+        # Re-runs retry missing files only; a completed non-empty file is left alone.
+        if os.path.isfile(safe_filename) and os.path.getsize(safe_filename) > 0:
+            return
+        os.makedirs(self._long_path(directory), exist_ok=True)
+
+        partial = safe_filename + '.part'
+        long_partial = self._long_path(partial)
         try:
             with requests.get(url, stream=True) as r:
                 r.raise_for_status()
                 r.raw.decode_content = True
-                with open(partial, 'wb') as ofs:
+                with open(long_partial, 'wb') as ofs:
                     shutil.copyfileobj(r.raw, ofs)
-            os.replace(partial, filename)
+            os.replace(long_partial, self._long_path(safe_filename))
         except BaseException:
             try:
-                os.remove(partial)
+                os.remove(long_partial)
             except OSError:
                 pass
             raise
+
+    @staticmethod
+    def _record_name_mapping(directory, old_leaf, new_leaf):
+        path = os.path.join(directory, '.filename-map.json')
+        try:
+            with open(path, encoding='utf-8') as f:
+                mapping = json.load(f)
+        except (OSError, ValueError):
+            mapping = {}
+        if mapping.get(old_leaf) != new_leaf:
+            mapping[old_leaf] = new_leaf
+            with open(path, 'w', encoding='utf-8') as f:
+                json.dump(mapping, f, ensure_ascii=False, indent=1)
 
 
 class CheckExeMixIn:
