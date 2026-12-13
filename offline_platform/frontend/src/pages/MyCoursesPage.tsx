@@ -76,18 +76,28 @@ function ProgramCard({ program }: { program: Program }) {
   );
 }
 
+const ACTIVE_JOB_STATES = new Set(['queued', 'running', 'importing']);
+
 function OnlineProgramCard({
   program,
+  job,
   onDownloadAll,
+  onRetry,
   pending,
+  error,
 }: {
   program: EnrolledProgram;
+  job?: DownloadJob;
   onDownloadAll: (slug: string) => void;
+  onRetry: (jobId: number) => void;
   pending: boolean;
+  error?: string | null;
 }) {
   const initials = program.title.split(/\s+/).slice(0, 3).map((word) => word[0]?.toUpperCase()).join('') || 'C';
   const src = program.photo_url ?? `/api/coursera/photo/${encodeURIComponent(program.slug)}?type=program`;
   const allInLibrary = program.course_count > 0 && program.in_library_courses >= program.course_count;
+  const active = Boolean(job && ACTIVE_JOB_STATES.has(job.status));
+  const failed = job?.status === 'failed';
   return (
     <article className="card group flex flex-col overflow-hidden transition-shadow hover:shadow-lg">
       <div className="block aspect-[16/9] overflow-hidden bg-slate-100 dark:bg-slate-800">
@@ -122,8 +132,35 @@ function OnlineProgramCard({
             ? ` · ${program.in_library_courses} of ${program.course_count} in your library`
             : ''}
         </p>
+        {active ? (
+          <>
+            <div className="mt-2 flex items-center gap-2">
+              <ProgressBar value={job?.progress ?? 0} />
+              <span className="w-9 text-right text-xs font-medium text-slate-500 dark:text-slate-400">
+                {Math.round(job?.progress ?? 0)}%
+              </span>
+            </div>
+            {job?.status === 'importing' ? (
+              <p className="mt-1 text-xs text-amber-700 dark:text-amber-300">Preparing course…</p>
+            ) : null}
+          </>
+        ) : null}
+        {error ? (
+          <p className="mt-2 text-xs text-rose-700 dark:text-rose-400">{error}</p>
+        ) : null}
         <div className="mt-auto space-y-2 pt-4">
-          {allInLibrary ? (
+          {active ? (
+            <Link to="/downloads" className="btn-secondary w-full">View download status</Link>
+          ) : failed && job ? (
+            <>
+              {job.error ? (
+                <p className="line-clamp-1 text-xs text-rose-700 dark:text-rose-400" title={job.error}>
+                  {job.error}
+                </p>
+              ) : null}
+              <button className="btn-primary w-full" onClick={() => onRetry(job.id)}>Retry download</button>
+            </>
+          ) : allInLibrary ? (
             <span className="inline-flex w-full items-center justify-center rounded-lg bg-emerald-100 px-3 py-2 text-sm font-medium text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
               All courses in your library
             </span>
@@ -138,7 +175,8 @@ function OnlineProgramCard({
   );
 }
 
-function AuthBanner({ auth }: { auth: AuthStatus | undefined }) {  const navigate = useNavigate();
+function AuthBanner({ auth }: { auth: AuthStatus | undefined }) {
+  const navigate = useNavigate();
   if (!auth || auth.authenticated || auth.login_in_progress) return null;
   return (
     <div className="mt-6 rounded-xl border border-amber-300 bg-amber-50 p-5 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200">
@@ -291,6 +329,16 @@ export function MyCoursesPage() {
       : unique;
   }, [enrolled.data, localProgramSlugs, localProgramTitles, enrolledSlugs, query]);
 
+  // Latest download job per slug so program cards can show live download state.
+  const latestJobBySlug = useMemo(() => {
+    const map = new Map<string, DownloadJob>();
+    for (const job of jobs.data ?? []) {
+      const existing = map.get(job.slug);
+      if (!existing || job.id > existing.id) map.set(job.slug, job);
+    }
+    return map;
+  }, [jobs.data]);
+
   if (enrolled.isLoading || courses.isLoading || programs.isLoading) {
     return <div className="mx-auto max-w-7xl px-4 py-8"><Spinner label="Loading your courses…" /></div>;
   }
@@ -346,8 +394,11 @@ export function MyCoursesPage() {
                   <OnlineProgramCard
                     key={program.slug}
                     program={program}
+                    job={latestJobBySlug.get(program.slug)}
                     onDownloadAll={(slug) => downloadAll.mutate(slug)}
+                    onRetry={(jobId) => retry.mutate(jobId)}
                     pending={downloadAll.isPending}
+                    error={downloadAll.isError ? String(downloadAll.error) : null}
                   />
                 ))}
               </div>
