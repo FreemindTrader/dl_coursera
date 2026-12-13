@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import os
 import shutil
 import threading
 import time
@@ -26,6 +27,10 @@ LOGIN_URL = 'https://www.coursera.org/?authMode=login'
 POLL_INTERVAL_SECONDS = 1.0
 LOGIN_TIMEOUT_SECONDS = 360
 SESSION_STATUS_TTL_SECONDS = 300
+# Browser channel used for the interactive login window. 'msedge' opens the system-installed
+# Microsoft Edge; override with OFFLINE_PLATFORM_AUTH_BROWSER (e.g. 'chrome') or set to empty
+# to use Playwright's bundled Chromium.
+LOGIN_BROWSER_CHANNEL = os.environ.get('OFFLINE_PLATFORM_AUTH_BROWSER', 'msedge').strip()
 
 _lock = threading.Lock()
 _login: dict = {
@@ -188,12 +193,21 @@ def _run_login(data_dir: Path, cookies_path: str) -> None:
         profile = browser_profile_dir(data_dir)
         profile.parent.mkdir(parents=True, exist_ok=True)
         with sync_playwright() as playwright:
-            context = playwright.chromium.launch_persistent_context(
-                user_data_dir=str(profile),
-                headless=False,
-                viewport={'width': 980, 'height': 720},
-                args=['--window-size=980,720'],
-            )
+            launch_kwargs = {
+                'user_data_dir': str(profile),
+                'headless': False,
+                'viewport': {'width': 980, 'height': 720},
+                'args': ['--window-size=980,720'],
+            }
+            try:
+                context = (
+                    playwright.chromium.launch_persistent_context(channel=LOGIN_BROWSER_CHANNEL, **launch_kwargs)
+                    if LOGIN_BROWSER_CHANNEL
+                    else playwright.chromium.launch_persistent_context(**launch_kwargs)
+                )
+            except Exception:
+                # Chosen channel (e.g. Edge) unavailable — fall back to the bundled Chromium.
+                context = playwright.chromium.launch_persistent_context(**launch_kwargs)
             page = context.pages[0] if context.pages else context.new_page()
             page.goto(LOGIN_URL, wait_until='domcontentloaded', timeout=60000)
             _set_phase('waiting')
