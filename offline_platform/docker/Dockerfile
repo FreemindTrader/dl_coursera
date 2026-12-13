@@ -1,5 +1,7 @@
-# syntax=docker/dockerfile:1
 # Coursera Offline Platform — single-container image (API + built React UI + downloader).
+# NOTE: no `# syntax=` directive on purpose — it makes BuildKit fetch an external
+# frontend image from docker.io before every build, which fails when the NAS DNS
+# cannot reach auth.docker.io. All features used here are in the built-in frontend.
 # Build context is the REPOSITORY ROOT:
 #   docker build -f offline_platform/docker/Dockerfile .
 #   docker compose -f offline_platform/docker/docker-compose.yml up -d --build
