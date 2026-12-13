@@ -599,3 +599,17 @@ State: `TEST VERIFIED` — dl_coursera commit `18b634c` and coursera-offline-pla
   profile) has expired — "Coursera connected" in the sidebar was a cached verdict. The
   account owner must click Reconnect / log in again; afterwards the new enrollment appears
   on the next My Courses visit.
+
+## 2026-12-14 — Redeploy enrollment-refresh fix to the NAS
+
+State: `INTEGRATION VERIFIED`.
+- Source re-synced to `/volume1/docker/00-Docker/coursera-offline/src` (8 changed files,
+  0 FAILED) and `docker compose up -d --build` re-run (COMPOSE-EXIT=0).
+- Verified inside the container: the route file contains the `refresh` parameter and the
+  built JS bundle contains `refetchOnMount`.
+- `GET /api/coursera/enrolled?refresh=1` → 200; `/api/health` → 48 courses / 2488 lessons
+  (database persisted across the rebuild); container `Up (healthy)`.
+- GitHub: `dl_coursera` at `f6190bf` (branch `feature/coursera-dl-gui-downloader`) and
+  `coursera-offline-platform` at `0b6fd52` (branch `main`), both pushed and clean.
+- Enrollments will list only after the account owner re-authenticates (stored session
+  expired); My Courses then picks up new subscriptions on every visit.
