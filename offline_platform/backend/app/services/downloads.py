@@ -123,6 +123,31 @@ def start_job(job_id: int) -> None:
     thread.start()
 
 
+def resume_interrupted_jobs() -> int:
+    """Re-enqueue jobs that were in flight when the process last exited.
+
+    A container restart orphans jobs recorded as queued/running/importing: their
+    worker threads and subprocesses died with the old process. Re-queue them and
+    start fresh workers; dl_coursera skips content it already downloaded.
+    """
+    from ..database import SessionLocal
+
+    with SessionLocal() as session:
+        stuck = (
+            session.query(DownloadJob)
+            .filter(DownloadJob.status.in_(['queued', 'running', 'importing']))
+            .all()
+        )
+        job_ids = [job.id for job in stuck]
+        for job in stuck:
+            job.status = 'queued'
+            job.message = 'Resumed after restart'
+        session.commit()
+    for job_id in job_ids:
+        start_job(job_id)
+    return len(job_ids)
+
+
 def _update(job_id: int, **values) -> None:
     from ..database import SessionLocal
 

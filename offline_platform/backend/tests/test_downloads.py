@@ -134,6 +134,46 @@ class JobLifecycleTests(unittest.TestCase):
     def test_cancel_unknown_job_returns_false(self):
         self.assertFalse(downloads.cancel_job(99999))
 
+    def test_resume_requeues_only_in_flight_jobs(self):
+        with support.session() as session:
+            running = DownloadJob(
+                slug='demo-running', url='https://www.coursera.org/learn/demo-running',
+                destination=str(self.library), status='running', progress=10.8,
+            )
+            importing = DownloadJob(
+                slug='demo-importing', url='https://www.coursera.org/learn/demo-importing',
+                destination=str(self.library), status='importing', progress=95.0,
+            )
+            completed = DownloadJob(
+                slug='demo-done', url='https://www.coursera.org/learn/demo-done',
+                destination=str(self.library), status='completed', progress=100.0,
+            )
+            failed = DownloadJob(
+                slug='demo-failed', url='https://www.coursera.org/learn/demo-failed',
+                destination=str(self.library), status='failed',
+            )
+            session.add_all([running, importing, completed, failed])
+            session.commit()
+            running_id, importing_id = running.id, importing.id
+            completed_id, failed_id = completed.id, failed.id
+
+        with mock.patch.object(downloads, 'start_job') as start:
+            resumed = downloads.resume_interrupted_jobs()
+
+        self.assertEqual(resumed, 2)
+        self.assertEqual(
+            sorted(call.args[0] for call in start.call_args_list),
+            sorted([running_id, importing_id]),
+        )
+        with support.session() as session:
+            self.assertEqual(session.get(DownloadJob, running_id).status, 'queued')
+            self.assertEqual(
+                session.get(DownloadJob, running_id).message, 'Resumed after restart'
+            )
+            self.assertEqual(session.get(DownloadJob, importing_id).status, 'queued')
+            self.assertEqual(session.get(DownloadJob, completed_id).status, 'completed')
+            self.assertEqual(session.get(DownloadJob, failed_id).status, 'failed')
+
 
 class DownloadApiTests(unittest.TestCase):
     @classmethod

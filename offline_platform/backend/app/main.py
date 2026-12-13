@@ -43,8 +43,20 @@ def _auto_import() -> None:
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
+    import logging
+
     init_db()
     _auto_import()
+    try:
+        from .services.downloads import resume_interrupted_jobs
+
+        resumed = resume_interrupted_jobs()
+        if resumed:
+            logging.getLogger('uvicorn.error').info(
+                'resumed %d interrupted download job(s)', resumed
+            )
+    except Exception:
+        logging.getLogger('uvicorn.error').exception('download job resume failed')
     yield
 
 
