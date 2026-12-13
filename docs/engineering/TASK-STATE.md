@@ -474,3 +474,30 @@ State: INTEGRATION VERIFIED (96 backend tests OK, 22 frontend tests OK, build cl
   live screenshot shows real covers for IBM AI Enterprise Workflow, IBM RAG and Agentic AI,
   Google Data Analytics (9 courses) and IBM Generative AI Engineering (16 courses) with
   aligned buttons.
+
+## 2026-12-13 — NAS deployment progress (session 2)
+
+Branch `feature/coursera-dl-gui-downloader`, HEAD `5d2fe36` (pushed to GitHub).
+
+- Compose paths corrected to `/volume1/docker/00-Docker/coursera-offline/` in
+  `offline_platform/docker/{docker-compose.yml,README.md}`; committed and pushed as
+  `5d2fe36`.
+- Source copied to NAS: robocopy repo → `\\10.86.12.88\docker\00-Docker\coursera-offline\src`
+  (203 files, 4.69 MB, 0 FAILED; excludes .git, node_modules, data, live_investigation etc.).
+  The earlier failure was robocopy rejecting Git-Bash `//` paths; fixed by using PowerShell
+  with Windows UNC paths.
+- Cookies copied: `C:\Coursera\CourseraCookies.txt` →
+  `\\10.86.12.88\docker\00-Docker\coursera-offline\appdata\CourseraCookies.txt`.
+- SSH resolved: user `tonyfreemind` (administrators group) accepts the workstation key
+  `~/workbuddy_keys/id_ed25519` after it was installed via paramiko password auth;
+  `Host dgnas` entry added to `~/.ssh/config`. `admin`/`freeman`/`root` do not accept this
+  password/key. sudo requires the account password (piped via `sudo -S`).
+- `docker compose up -d --build` launched over SSH (background task Rtk4Jh).
+- 22 GB library copy `C:\Coursera\Archive` →
+  `\\10.86.12.88\docker\00-Docker\coursera-offline\library\Archive` running in background
+  (robocopy /E /MT:8, task fg8kdl). Video-playback verification must wait until it finishes.
+- Local DB `backend/data/platform.db` deliberately NOT copied (its settings rows would
+  override container env). Fresh DB auto-imports from the mounted library.
+- State: `IMPLEMENTING` — build in progress; acceptance verification (LAN UI, video
+  playback, persistence, container health) not yet executed.
+
