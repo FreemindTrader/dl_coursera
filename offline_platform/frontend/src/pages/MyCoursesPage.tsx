@@ -34,7 +34,7 @@ function downloadOptions(settings: Settings | undefined) {
 function ProgramCard({ program }: { program: Program }) {
   const to = `/programs/${encodeURIComponent(program.collection_slug)}`;
   const initials = program.title.split(/\s+/).slice(0, 3).map((word) => word[0]?.toUpperCase()).join('') || 'C';
-  const src = program.artwork_url ?? `/api/coursera/photo/${encodeURIComponent(program.collection_slug)}?type=program`;
+  const src = program.artwork_url ?? `/api/coursera/poster/${encodeURIComponent(program.collection_slug)}?type=program`;
   return (
     <article className="card group flex flex-col overflow-hidden transition-shadow hover:shadow-lg">
       <Link to={to} className="block aspect-[16/9] overflow-hidden bg-slate-100 dark:bg-slate-800">
@@ -94,7 +94,8 @@ function OnlineProgramCard({
   error?: string | null;
 }) {
   const initials = program.title.split(/\s+/).slice(0, 3).map((word) => word[0]?.toUpperCase()).join('') || 'C';
-  const src = program.photo_url ?? `/api/coursera/photo/${encodeURIComponent(program.slug)}?type=program`;
+  // Never hotlink Coursera's CDN: the poster endpoint caches the cover on the server.
+  const src = `/api/coursera/poster/${encodeURIComponent(program.slug)}?type=program`;
   const allInLibrary = program.course_count > 0 && program.in_library_courses >= program.course_count;
   const active = Boolean(job && ACTIVE_JOB_STATES.has(job.status));
   const failed = job?.status === 'failed';

@@ -118,9 +118,14 @@ function InspectResult({
   return (
     <div className="card mt-6 p-5">
       <div className="flex items-start gap-4">
-        {data.photo_url ? (
-          <img src={data.photo_url} alt="" referrerPolicy="no-referrer" className="h-24 w-40 rounded-lg object-cover" onError={(event) => { (event.currentTarget as HTMLImageElement).style.display = 'none'; }} />
-        ) : null}
+      {/* Poster cache: the server downloads Coursera's cover once, then serves it locally. */}
+      <img
+        src={`/api/coursera/poster/${encodeURIComponent(data.slug)}?type=${data.type === 'specialization' ? 'program' : 'course'}`}
+        alt=""
+        referrerPolicy="no-referrer"
+        className="h-24 w-40 shrink-0 rounded-lg object-cover"
+        onError={(event) => { (event.currentTarget as HTMLImageElement).style.display = 'none'; }}
+      />
         <div className="min-w-0">
           <p className="text-xs font-medium uppercase tracking-wide text-slate-500 dark:text-slate-400">
             {data.type === 'course' ? 'Course' : 'Specialization'}

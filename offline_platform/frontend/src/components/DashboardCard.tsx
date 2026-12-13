@@ -25,8 +25,9 @@ function bar(progress: number, color: string) {
 function Thumb({ card }: { card: CourseCard }) {
   const to = card.local_course_id ? `/courses/${card.local_course_id}` : undefined;
   const initials = card.title.split(/\s+/).slice(0, 3).map((word) => word[0]?.toUpperCase()).join('') || 'C';
-  // Local artwork when present, otherwise Coursera's public cover (404 falls back to initials).
-  const src = card.photo_url ?? `/api/coursera/photo/${encodeURIComponent(card.slug)}`;
+  // Local artwork when present; otherwise the server-side poster cache
+  // (downloaded once from Coursera, then served locally). 404 falls back to initials.
+  const src = card.photo_url ?? `/api/coursera/poster/${encodeURIComponent(card.slug)}`;
   const body = (
     <div className="relative h-full w-full bg-gradient-to-br from-brand-800 to-brand-500">
       <span className="absolute inset-0 flex items-center justify-center text-2xl font-semibold tracking-wide text-white/90">

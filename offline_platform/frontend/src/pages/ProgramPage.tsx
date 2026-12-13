@@ -104,7 +104,7 @@ export function ProgramPage() {
               {program.title.split(/\s+/).slice(0, 3).map((word) => word[0]?.toUpperCase()).join('') || 'C'}
             </span>
             <img
-              src={program.artwork_url ?? `/api/coursera/photo/${encodeURIComponent(program.collection_slug)}?type=program`}
+              src={program.artwork_url ?? `/api/coursera/poster/${encodeURIComponent(program.collection_slug)}?type=program`}
               alt=""
               referrerPolicy="no-referrer"
               className="absolute inset-0 h-full w-full object-cover"

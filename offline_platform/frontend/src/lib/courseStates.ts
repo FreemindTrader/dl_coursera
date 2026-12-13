@@ -63,7 +63,10 @@ function cardFromEnrolled(
     slug: enrolled.slug,
     title: enrolled.title,
     description: enrolled.description,
-    photo_url: enrolled.photo_url,
+    // Only a downloaded course gets an image URL here (its local artwork).
+    // Online-only cards fall back to the server-side poster cache in Thumb,
+    // so Coursera's CDN is never hotlinked from the dashboard.
+    photo_url: local ? local.artwork_url : null,
     partner_name: enrolled.partner_name,
     state,
     download_progress: job ? job.progress : 0,

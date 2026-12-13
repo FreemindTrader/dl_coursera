@@ -4,11 +4,18 @@ Cookie contents are never logged or returned; only the configured file path is e
 """
 from __future__ import annotations
 
+import os
+import re
+import threading
+import time
+
+import httpx
 from fastapi import APIRouter, Depends, HTTPException
-from fastapi.responses import RedirectResponse
+from fastapi.responses import FileResponse, RedirectResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from .. import config
 from ..database import get_db
 from ..models import Course
 from ..schemas import (
@@ -22,6 +29,14 @@ from ..services import coursera_api as service
 from ..services.settings import get_settings
 
 router = APIRouter(prefix='/api/coursera', tags=['coursera'])
+
+# Poster cache: cover images are downloaded once and served from local disk so the
+# dashboard never hotlinks Coursera's CDN (slow with many cards on one page).
+_POSTER_CACHE_HEADERS = {'Cache-Control': 'public, max-age=604800'}
+_POSTER_SLUG_PATTERN = re.compile(r'^[a-z0-9][a-z0-9-]{1,120}$')
+_POSTER_NEGATIVE_TTL = 300.0
+_poster_failures: dict[str, float] = {}
+_poster_lock = threading.Lock()
 
 
 @router.get('/session', response_model=CourseraSessionOut)
@@ -118,6 +133,61 @@ def photo(slug: str, type: str = 'course') -> RedirectResponse:
     if not url:
         raise HTTPException(status_code=404, detail='No cover image found')
     return RedirectResponse(url, status_code=302)
+
+
+@router.get('/poster/{slug}')
+def poster(slug: str, type: str = 'course'):
+    """Serve Coursera's public cover image from a local disk cache.
+
+    The image is fetched from Coursera once, stored under the app data dir, and every
+    later request — from any browser — is answered locally with long-lived browser
+    caching. 404 when Coursera has no image (the frontend falls back to its initials
+    placeholder). No cookies are read or sent; the client never receives a Coursera URL.
+    """
+    if type not in {'course', 'program'}:
+        raise HTTPException(status_code=400, detail='type must be course or program')
+    slug = (slug or '').strip().lower()
+    if not _POSTER_SLUG_PATTERN.match(slug):
+        raise HTTPException(status_code=404, detail='Invalid slug')
+    cache_dir = config.DATA_DIR / 'posters'
+    path = cache_dir / ('%s.jpg' % slug)
+    if path.is_file():
+        return FileResponse(
+            path, media_type='image/jpeg', headers=_POSTER_CACHE_HEADERS
+        )
+    key = '%s:%s' % (type, slug)
+    now = time.monotonic()
+    with _poster_lock:
+        failed_at = _poster_failures.get(key)
+        if failed_at is not None and now - failed_at < _POSTER_NEGATIVE_TTL:
+            raise HTTPException(status_code=404, detail='No cover image found')
+    url = service.fetch_photo_url(slug, type)
+    if not url:
+        with _poster_lock:
+            _poster_failures[key] = time.monotonic()
+        raise HTTPException(status_code=404, detail='No cover image found')
+    try:
+        response = httpx.get(
+            url,
+            headers={'User-Agent': service.USER_AGENT},
+            follow_redirects=True,
+            timeout=15.0,
+        )
+        response.raise_for_status()
+        content_type = response.headers.get('content-type', '')
+        if not content_type.startswith('image/') or not response.content:
+            raise ValueError('response is not an image')
+    except Exception:
+        with _poster_lock:
+            _poster_failures[key] = time.monotonic()
+        raise HTTPException(status_code=404, detail='No cover image found')
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    tmp = cache_dir / ('%s.%s.part' % (slug, os.getpid()))
+    tmp.write_bytes(response.content)
+    os.replace(tmp, path)
+    return FileResponse(
+        path, media_type=content_type or 'image/jpeg', headers=_POSTER_CACHE_HEADERS
+    )
 
 
 @router.post('/inspect', response_model=CourseraInspectOut)
