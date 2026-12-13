@@ -711,3 +711,21 @@ State: `INTEGRATION VERIFIED`. Commits: dl_coursera `b949194` + `2083bb4`, publi
   Live: first poster fetch 10.6 s (Coursera CDN, 515 KB), repeat fetch 0.006 s from disk;
   `appdata/posters/` holds the cached images; container `Up (healthy)`; download jobs
   auto-resumed after the rebuild (12 jobs running, one completed at 100%).
+
+## 2026-12-14 — Fix: users stuck on stale JS bundles after deployments
+
+State: `INTEGRATION VERIFIED`. Commits: dl_coursera `8b5189f`, publish `071a2e6`, both
+pushed; NAS rebuilt and verified live.
+
+- Report: "clicked Download remaining courses, nothing on screen, though Active Downloads
+  progresses." Browser inspection of the live page with the current bundle showed the
+  online program cards DO render a live progress bar, percent and "View download status"
+  (e.g. Google Advanced Data Analytics 13%). The user's browser was running an old cached
+  bundle: the SPA shell (`index.html`) was served without cache-revalidation headers, so
+  normal navigation reused the stale shell (and its old hashed bundle reference).
+- Fix: the SPA fallback route in `app/main.py` now serves `index.html` with
+  `Cache-Control: no-cache` (ETag still yields cheap 304s). Hashed `/assets` stay
+  immutable. Future deployments are picked up by any normal reload; no hard refresh.
+- Evidence: backend 111 tests OK; live response header `cache-control: no-cache` with
+  ETag; container healthy; library grew 48 -> 65 courses / 2488 -> 3509 lessons as
+  running spec downloads complete; 34 jobs running with increasing progress.
