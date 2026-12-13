@@ -76,3 +76,29 @@ Repository: `FreemindTrader/dl_coursera` · Branch: `feature/jellyfin-nfo-and-ib
   wrote to `validation_coursera_completeness/full-run`; it did not modify the saved
   archive under `validation_second_lesson/out`.
 - Plex, Jellyfin, Emby, and SKYBOX application playback was not tested.
+
+## 2026-12-13 — google-data-analytics long-asset fixes
+
+Repository: `FreemindTrader/dl_coursera` · Branch: `feature/offline-learning-platform`
+· Commit: `8b784ab`.
+
+| Command | Result |
+|---|---|
+| `python -m unittest discover -s test -t . -p test_completeness.py -k ShortenedAssetTests -v` (before fix) | `FAILED (failures=1)`; `AssertionError: False is not true` |
+| Same command after fix | `Ran 1 test in 0.061s`, `OK` |
+| `python -m unittest discover -s test -t . -q` | `Ran 109 tests in 28.131s`, `OK (skipped=2)` |
+| Backend suite with `uv run --isolated --no-project --python 3.12 --with sqlalchemy --with pydantic --with fastapi --with uvicorn --with httpx --with beautifulsoup4 --with lxml python -m unittest discover -s offline_platform/backend/tests -t offline_platform/backend -q` | `Ran 67 tests in 2.615s`, `OK` |
+| Plain Python 3.14 backend suite | UNAVAILABLE: `ModuleNotFoundError: No module named 'sqlalchemy'` / `'pydantic'`; isolated dependency run used instead |
+| `_rewrite_asset_references('C:/Coursera/Archive', 'google-data-analytics')` | `[assets] rewrote 13 HTML files for 75 shortened names` |
+| Live `--verify-only --spec` audit of `google-data-analytics` | exit 0; 9 reports, all `complete=True`; totals `COMPLETE=618`, `ACCESS-RESTRICTED=192`, `UNSUPPORTED=18`, `PARTIAL=0`, `MISSING=0` |
+| `python -m py_compile dl_coursera_run.py dl_coursera/completeness.py` | exit 0 |
+| `git diff --check` | exit 0 |
+
+### Coverage added
+
+- `safe_component()` truncation and uniqueness, Windows long-path prefix and
+  skip-existing behaviour in `DownloaderBuiltin`.
+- Signed stale HTML reference repair via `.filename-map.json` expiry/HMAC suffix.
+- Auditor recognition of mapped shortened filenames, including percent-encoded names.
+- Both downloader failure shapes in `_report_download_failures()` are exercised by the
+  live job-4 completion path; the crash was reproduced in job 2 before the fix.
