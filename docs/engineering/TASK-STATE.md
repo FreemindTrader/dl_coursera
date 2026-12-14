@@ -744,3 +744,31 @@ Next phase (owner decision): Android offline app to download courses to a phone 
 offline viewing. Relevant building blocks already in the platform: the download job API
 (`POST /api/downloads`, SSE at `/api/downloads/events`), the library/manifest APIs, and
 the media streaming routes in `routes_media.py` for serving lessons to a device.
+
+## 2026-12-15 — Phase: Android offline companion app (P0) implemented and built
+
+State: `BUILD VERIFIED` + `TEST VERIFIED` (device acceptance NOT executed).
+Commits: dl_coursera `d91fa2e` + `04e146e` (branch `feature/coursera-dl-gui-downloader`),
+publish repo (android/ synced), both pushed.
+
+- Delivered per the owner's Android APK implementation prompt: native Kotlin/Compose app
+  under `android/` (4 tabs, offline-first Room cache, selective lesson sync with
+  explicit "Sync Selected to Phone", WorkManager download engine with verified HTTP
+  Range/206 + If-Range resume and atomic finalize, Media3 playback with local VTT
+  subtitles and resume position, progress reconciliation policy with tests, sanitized
+  offline readings with cached assets, LAN-only cleartext allowlist in
+  network_security_config).
+- Verified backend contract first (android/docs/API-CONTRACT.md): ModuleOut has no id,
+  ResourceOut has no size (estimates flagged incomplete), ProgressOut carries
+  updated_at, resource file endpoint returns 206/Accept-Ranges/Last-Modified (live
+  test + new automated test `test_video_resource_supports_http_range_resume`).
+- Toolchain: JDK 17 (Temurin) + Android SDK 34 installed under workspace `toolchain/`
+  (untracked). Note: Gradle transform caches inside the CodeBuddy workspace fail on
+  directory renames ("Could not move temporary workspace") — building requires the
+  default GRADLE_USER_HOME (`~/.gradle`), which works.
+- Evidence: `./gradlew :app:assembleDebug :app:testDebugUnitTest` → BUILD SUCCESSFUL;
+  app-debug.apk 21.5 MB; 18 JVM tests OK (SelectionEstimator, ProgressReconciler,
+  ServerUrlValidation). ProgressReconciler bug found by tests and fixed (push decision
+  compares reconciled state to the server). Backend 112 tests OK.
+- NOT executed: on-device/emulator acceptance scenario (airplane-mode playback, real
+  progress sync round-trip) — needs a phone or emulator; listed as the next step.
