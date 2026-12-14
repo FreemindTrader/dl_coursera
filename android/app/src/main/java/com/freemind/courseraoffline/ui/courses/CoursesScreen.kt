@@ -1,4 +1,4 @@
-package com.freemind.courseraoffline.ui
+package com.freemind.courseraoffline.ui.courses
 
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -7,6 +7,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.LinearProgressIndicator
@@ -22,23 +23,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.freemind.courseraoffline.AppContainer
+import com.freemind.courseraoffline.ui.CardButton
+import com.freemind.courseraoffline.ui.ErrorBanner
+import com.freemind.courseraoffline.ui.formatPercent
 import com.freemind.courseraoffline.data.db.CourseEntity
 import kotlinx.coroutines.launch
-
-/** Shared helpers. */
-fun formatPercent(value: Double): String = "${value.toInt()}%"
-
-@Composable
-fun ErrorBanner(message: String) {
-    if (message.isNotEmpty()) {
-        Text(
-            message,
-            color = MaterialTheme.colorScheme.error,
-            style = MaterialTheme.typography.bodySmall,
-            modifier = Modifier.padding(vertical = 4.dp),
-        )
-    }
-}
 
 /** Courses tab: browse the NAS catalog when connected, cached courses otherwise. */
 @Composable

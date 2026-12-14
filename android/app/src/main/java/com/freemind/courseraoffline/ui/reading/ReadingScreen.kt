@@ -16,7 +16,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import androidx.compose.viewinterop.AndroidView
+import androidx.compose.ui.viewinterop.AndroidView
 import com.freemind.courseraoffline.AppContainer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext

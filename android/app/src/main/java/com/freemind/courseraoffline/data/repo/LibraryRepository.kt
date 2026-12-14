@@ -222,6 +222,25 @@ internal fun CourseSummaryOut.toEntity(now: Long) = CourseEntity(
     updatedAt = now,
 )
 
+internal fun CourseDetailOut.toEntity(now: Long) = CourseSummaryOut(
+    id = id,
+    slug = slug,
+    title = title,
+    description = description,
+    kind = kind,
+    collectionSlug = collectionSlug,
+    collectionTitle = collectionTitle,
+    artworkUrl = artworkUrl,
+    sourceUrl = sourceUrl,
+    moduleCount = moduleCount,
+    lessonCount = lessonCount,
+    groupCount = groupCount,
+    completedCount = completedCount,
+    progressPercent = progressPercent,
+    lastLessonId = lastLessonId,
+    lastAccessed = lastAccessed,
+).toEntity(now)
+
 internal fun parseTimestamp(value: String?): Long? = try {
     value?.let { Instant.parse(it).toEpochMilli() }
 } catch (_: Exception) {

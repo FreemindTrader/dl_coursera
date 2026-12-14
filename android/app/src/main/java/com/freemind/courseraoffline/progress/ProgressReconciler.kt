@@ -30,41 +30,34 @@ object ProgressReconciler {
         }
 
         // Case 1: either side completed → keep completed, max position.
-        if (local.completed || server.completed) {
-            val final = PlaybackState(
+        val final: PlaybackState = if (local.completed || server.completed) {
+            PlaybackState(
                 completed = true,
                 positionSeconds = maxOf(local.positionSeconds, server.positionSeconds),
                 updatedAtMs = newerOf(local.updatedAtMs, server.updatedAtMs),
             )
-            return Reconciled(
-                pushLocal = needsPush(local, final),
-                finalLocal = final,
+        } else {
+            // Case 2: both in progress → newer wins; tie → larger position wins.
+            val localTime = local.updatedAtMs ?: 0L
+            val serverTime = server.updatedAtMs ?: 0L
+            val winner = when {
+                localTime > serverTime -> local
+                serverTime > localTime -> server
+                local.positionSeconds >= server.positionSeconds -> local
+                else -> server
+            }
+            PlaybackState(
+                completed = winner.completed,
+                positionSeconds = winner.positionSeconds,
+                updatedAtMs = winner.updatedAtMs,
             )
         }
 
-        // Case 2: both in progress → newer wins; tie → larger position wins.
-        val localTime = local.updatedAtMs ?: 0L
-        val serverTime = server.updatedAtMs ?: 0L
-        val winner = when {
-            localTime > serverTime -> local
-            serverTime > localTime -> server
-            local.positionSeconds >= server.positionSeconds -> local
-            else -> server
-        }
-        val final = PlaybackState(
-            completed = winner.completed,
-            positionSeconds = winner.positionSeconds,
-            updatedAtMs = winner.updatedAtMs,
-        )
-        return Reconciled(
-            pushLocal = winner === local && needsPush(local, final),
-            finalLocal = final,
-        )
+        // Push only when the server's current state differs from the reconciled result.
+        val push = server.completed != final.completed ||
+            kotlin.math.abs(server.positionSeconds - final.positionSeconds) > 0.5
+        return Reconciled(pushLocal = push, finalLocal = final)
     }
-
-    private fun needsPush(local: PlaybackState, final: PlaybackState): Boolean =
-        local.completed != final.completed ||
-            (local.positionSeconds - final.positionSeconds).let { it > 0.5 || it < -0.5 }
 
     private fun newerOf(a: Long?, b: Long?): Long? = maxOf(a ?: 0L, b ?: 0L).takeIf { it > 0 }
 }

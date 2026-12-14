@@ -73,7 +73,7 @@ fun PlayerScreen(container: AppContainer, lessonId: Int, onBack: () -> Unit) {
                 builder.setSubtitleConfigurations(
                     listOf(
                         MediaItem.SubtitleConfiguration.Builder(
-                            File(subtitle.localPath!!).toURI().toString()
+                            android.net.Uri.fromFile(File(subtitle.localPath!!))
                         )
                             .setMimeType(MimeTypes.TEXT_VTT)
                             .setLanguage(subtitle.language.ifBlank { "en" })

@@ -4,8 +4,13 @@ Native Android client (Kotlin + Jetpack Compose + Material 3) that selectively s
 courses from your **Coursera Offline Platform** NAS deployment to the phone for fully
 offline study, and synchronizes learning progress back.
 
-Status: **P0 complete (source), build verified pending Android SDK** — see "Building"
-below. The NAS Docker deployment and web UI are untouched.
+Status: **P0 complete.** The debug APK builds on this workstation
+(`android/app/build/outputs/apk/debug/app-debug.apk`, 21.5 MB) and all 18 JVM unit
+tests pass (`gradlew :app:testDebugUnitTest`). Backend: 112 tests OK incl. the
+HTTP-Range contract test; Range/206 resume verified against the live NAS. The
+real-device/emulator acceptance scenario (airplane-mode playback + re-sync) still
+requires a phone or emulator and has NOT been executed. The NAS Docker deployment and
+web UI are untouched.
 
 ## Features (P0)
 - **Home / Courses / Downloads / Settings** tabs, dark Netflix-style theme.
@@ -61,9 +66,7 @@ was not executed there; the project is a standard Android Studio build.
 
 ```bash
 cd android
-# one-time: generate the wrapper if gradle-wrapper.jar is absent (Gradle 8.7+ installed)
-gradle wrapper --gradle-version 8.7
-# build
+# The Gradle wrapper is committed; first run downloads Gradle 8.7 automatically.
 ./gradlew :app:assembleDebug          # macOS/Linux
 gradlew.bat :app:assembleDebug        # Windows
 # unit tests

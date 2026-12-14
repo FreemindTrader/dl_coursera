@@ -12,6 +12,7 @@ import androidx.work.WorkerParameters
 import com.freemind.courseraoffline.data.db.AppDatabase
 import com.freemind.courseraoffline.data.db.ResourceState
 import com.freemind.courseraoffline.data.prefs.SettingsStore
+import com.freemind.courseraoffline.data.repo.FileLayout
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
