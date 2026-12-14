@@ -729,3 +729,18 @@ pushed; NAS rebuilt and verified live.
 - Evidence: backend 111 tests OK; live response header `cache-control: no-cache` with
   ETag; container healthy; library grew 48 -> 65 courses / 2488 -> 3509 lessons as
   running spec downloads complete; 34 jobs running with increasing progress.
+
+## 2026-12-14 — Milestone: web platform phase complete, tagged v1.1.0
+
+State: `INTEGRATION VERIFIED`. Both repos tagged `v1.1.0` and pushed:
+- `FreemindTrader/dl_coursera` @ `a18bcad` (branch `feature/coursera-dl-gui-downloader`)
+- `FreemindTrader/coursera-offline-platform` @ `228a6e4` (branch `main`)
+
+Working tree clean in both (dl_coursera has 3 untracked local PoC media files under
+`live_investigation/poc/` — deliberately not committed). All code checked in; NAS runs
+this exact code (65 courses / 3509 lessons, downloads auto-resume, poster cache live).
+
+Next phase (owner decision): Android offline app to download courses to a phone for
+offline viewing. Relevant building blocks already in the platform: the download job API
+(`POST /api/downloads`, SSE at `/api/downloads/events`), the library/manifest APIs, and
+the media streaming routes in `routes_media.py` for serving lessons to a device.
