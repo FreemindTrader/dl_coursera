@@ -214,6 +214,7 @@ export function LearnPage() {
           <div className="mx-auto w-full max-w-4xl px-4 py-8 sm:px-8">
             {activeLesson ? (
               <LessonView
+                key={activeLesson.id}
                 lesson={activeLesson}
                 courseId={data.id}
                 onSavePosition={savePosition}

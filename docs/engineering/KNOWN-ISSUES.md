@@ -58,3 +58,13 @@ Repository: `FreemindTrader/dl_coursera` · Branch: `feature/jellyfin-nfo-and-ib
 | Upstream README overstates media support | Open — evaluation finding | PDF slides, VTT and multilingual subtitles are `DOCUMENTED-ONLY` (`external/coursera-dl-gui/README.md:61-63`); source implements English SRT only (`src-tauri/src/downloader.rs:416-432`) and raw supplement HTML (`437-465`). |
 | Upstream cannot reconstruct an offline learner from its archive | Open — architectural finding | Hierarchy is flattened into folder paths (`src-tauri/src/downloader.rs:285-353`, `399-449`); no player, progress DB or persisted item semantics. See `docs/engineering/coursera-offline-recommendation.md`. |
 | Native desktop packaging remains absent from our platform | Open — product decision | Our launcher binds loopback and Docker deployment is blocked on NAS credentials; Tauri packaging is optional future work, not required for the offline learner. |
+
+## 2026-12-15 — Wrong subtitles on second and later lesson videos (resolved)
+
+| Issue | Status | Evidence / resolution |
+| --- | --- | --- |
+| Web player showed lesson-1 subtitles after navigating to lesson 2+ | Resolved | `LearnPage.tsx` had no `key` on `<LessonView>` and `VideoLesson` never called `load()`; React reused the `<video>`/`<track>` DOM nodes on SPA navigation and browsers do not re-run media/text-track selection when only `src` attributes change. Fixed with `key={activeLesson.id}`. |
+| Android player could feed a raw `.srt` row to ExoPlayer as VTT | Resolved | `PlayerScreen.kt` used `firstOrNull` subtitle + hardcoded `TEXT_VTT`. Now prefers the server-converted VTT companion (negative synthetic resourceId / `.vtt` file) and declares `APPLICATION_SUBRIP` for `.srt` files. |
+| Android download resume always restarted from byte 0 | Resolved | `FileDownloader.kt` expected `Content-Range: bytes=N-` but Starlette emits `bytes N-M/total`. Resume now parses the start offset from both forms. |
+| Backend subtitle endpoint suspected | Ruled out | Live NAS responses for lessons 1369/1371/1373/1374/1331 are distinct and topically correct; archive video<->SRT durations match per lesson. |
+| On-device acceptance of Android playback | Still open | Requires a phone or emulator (airplane-mode playback, progress round-trip). |

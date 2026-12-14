@@ -73,8 +73,10 @@ class FileDownloader(
                     val contentRange = resp.header("Content-Range") ?: throw IOException(
                         "206 without Content-Range for $remotePath"
                     )
-                    val expectedStart = "bytes=$resumeFrom-"
-                    if (!contentRange.startsWith(expectedStart)) {
+                    // Accept both "bytes=N-..." and the space form "bytes N-M/total"
+                    // (Starlette/uvicorn emit the space form).
+                    val rangeStart = parseContentRangeStart(contentRange)
+                    if (rangeStart != resumeFrom) {
                         part.delete()
                         resumeFrom = 0
                     }
@@ -121,9 +123,15 @@ class FileDownloader(
     }
 
     private fun parseContentRangeTotal(value: String?): Long? {
-        // "bytes 100-999/1234" -> 1234
+        // "bytes 100-999/1234" or "bytes 100-999/1234" -> 1234
         val total = value?.substringAfter('/')?.toLongOrNull() ?: return null
         return if (total > 0) total else null
+    }
+
+    private fun parseContentRangeStart(value: String): Long? {
+        // "bytes 100-999/1234" or "bytes=100-999/1234" -> 100
+        val match = Regex("bytes[=\\s]+(\\d+)-").find(value.trim()) ?: return null
+        return match.groupValues[1].toLongOrNull()
     }
 
     companion object {

@@ -31,6 +31,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import com.freemind.courseraoffline.AppContainer
 import com.freemind.courseraoffline.data.db.LessonEntity
+import com.freemind.courseraoffline.data.db.ResourceEntity
 import com.freemind.courseraoffline.data.db.ResourceState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -58,7 +59,15 @@ fun PlayerScreen(container: AppContainer, lessonId: Int, onBack: () -> Unit) {
     val resources by container.db.courseDao().resourcesForLessonFlow(lessonId)
         .collectAsState(initial = emptyList())
     val video = resources.firstOrNull { it.kind == "video" && it.state == ResourceState.DONE && it.localPath != null }
-    val subtitle = resources.firstOrNull { it.kind == "subtitle" && it.state == ResourceState.DONE && it.localPath != null }
+    // Prefer the server-converted VTT companion (synthetic negative id, .vtt on disk)
+    // over raw "subtitle" resources that may be plain SubRip files.
+    val subtitle = resources
+        .filter { it.kind == "subtitle" && it.state == ResourceState.DONE && it.localPath != null }
+        .sortedWith(
+            compareByDescending<ResourceEntity> { it.resourceId < 0 }
+                .thenByDescending { it.localPath?.endsWith(".vtt", ignoreCase = true) == true }
+        )
+        .firstOrNull()
 
     if (video == null) {
         Placeholder("Not downloaded. Connect to your NAS and sync this lesson from the course page.", onBack)
@@ -70,12 +79,12 @@ fun PlayerScreen(container: AppContainer, lessonId: Int, onBack: () -> Unit) {
             val builder = MediaItem.Builder()
                 .setUri(File(video.localPath!!).toURI().toString())
             if (subtitle?.localPath != null) {
+                val file = File(subtitle.localPath!!)
+                val isSrt = file.extension.equals("srt", ignoreCase = true)
                 builder.setSubtitleConfigurations(
                     listOf(
-                        MediaItem.SubtitleConfiguration.Builder(
-                            android.net.Uri.fromFile(File(subtitle.localPath!!))
-                        )
-                            .setMimeType(MimeTypes.TEXT_VTT)
+                        MediaItem.SubtitleConfiguration.Builder(android.net.Uri.fromFile(file))
+                            .setMimeType(if (isSrt) MimeTypes.APPLICATION_SUBRIP else MimeTypes.TEXT_VTT)
                             .setLanguage(subtitle.language.ifBlank { "en" })
                             .setSelectionFlags(C.SELECTION_FLAG_DEFAULT)
                             .build()

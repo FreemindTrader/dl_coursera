@@ -772,3 +772,37 @@ publish repo (android/ synced), both pushed.
   compares reconciled state to the server). Backend 112 tests OK.
 - NOT executed: on-device/emulator acceptance scenario (airplane-mode playback, real
   progress sync round-trip) — needs a phone or emulator; listed as the next step.
+
+## 2026-12-15 — Fix: wrong subtitles on second and later lesson videos
+
+State: `BUILD VERIFIED` + `TEST VERIFIED` (on-device acceptance still pending).
+
+Owner report: "first video of the course has right subtitle but the second video is
+wrong" (examples: RAG & Agentic AI Professional Certificate overview; "What are
+Generative AI Models?").
+
+Investigation ruled out (evidence in this task's session log):
+- Backend `/api/library/lessons/{id}/subtitles` returns distinct, topically correct
+  content per lesson (verified live for lessons 1369/1371/1373/1374/1331).
+- Archive video<->SRT pairing correct (durations match per lesson).
+- NAS DB resource paths are per-lesson folders.
+
+Root causes fixed:
+1. Web: `LearnPage.tsx` rendered `<LessonView>` without a `key`, and `VideoLesson`
+   never calls `load()`. On SPA navigation between lessons React reused the same
+   `<video>`/`<track>` DOM nodes; browsers do not re-run resource selection when
+   `<source src>`/`<track src>` attributes change, so subtitle (and media) stayed
+   stale from the first lesson. Fix: `key={activeLesson.id}` on `LessonView`
+   (also resets the `resumed` playback-position state per lesson).
+2. Android: `PlayerScreen.kt` picked `firstOrNull` subtitle row and always declared
+   `MimeTypes.TEXT_VTT`. If a raw `.srt` "subtitle" resource row existed (full-mode
+   download) and sorted first, it was fed to ExoPlayer as VTT. Fix: prefer the
+   server-converted VTT companion (synthetic negative resourceId, `.vtt` file), then
+   `.vtt` files; declare `APPLICATION_SUBRIP` for `.srt` files.
+3. Android `FileDownloader.kt`: resume checked `Content-Range.startsWith("bytes=N-")`
+   but Starlette emits `bytes N-M/total` (space), so every resume restarted from 0.
+   Fix: `parseContentRangeStart()` accepts both forms.
+
+Verification: frontend `npm test -- --run` 22/22 OK, `npm run build` OK;
+Android `./gradlew :app:assembleDebug :app:testDebugUnitTest` BUILD SUCCESSFUL,
+18/18 JVM tests OK, app-debug.apk 21.5 MB. NAS redeploy required (frontend changed).
