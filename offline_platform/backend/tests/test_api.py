@@ -59,6 +59,22 @@ class LibraryApiTests(unittest.TestCase):
         self.assertTrue(body['has_subtitles'])
         self.assertEqual(sorted(item['kind'] for item in body['resources']), ['subtitle', 'video'])
 
+    def test_video_resource_supports_http_range_resume(self):
+        """Android clients resume downloads via Range/206 — must work against this API."""
+        resources = self.client.get(
+            '/api/library/lessons/%s/resources' % self.lesson_id
+        ).json()
+        video = next(item for item in resources if item['kind'] == 'video')
+        response = self.client.get(
+            '/api/library/resources/%s/file' % video['id'],
+            headers={'Range': 'bytes=0-9'},
+        )
+        self.assertEqual(response.status_code, 206)
+        self.assertEqual(response.headers.get('accept-ranges'), 'bytes')
+        self.assertTrue(response.headers.get('content-range', '').startswith('bytes 0-9/'))
+        self.assertTrue(response.headers.get('last-modified'))
+        self.assertEqual(len(response.content), 10)
+
     def test_search_matches_titles(self):
         body = self.client.get('/api/library/search', params={'q': 'Reading'}).json()
         self.assertEqual(body['query'], 'Reading')

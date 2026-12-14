@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Cleartext HTTP is allowed ONLY for the trusted private endpoints documented in
+  android/README.md. Everything else requires HTTPS. Never widen this to a global
+  exception and never publish the NAS port to the internet.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false" />
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">10.86.12.88</domain>
+        <domain includeSubdomains="false">dgnas.pcguard.com</domain>
+    </domain-config>
+</network-security-config>

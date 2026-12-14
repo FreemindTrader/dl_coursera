@@ -1,0 +1,192 @@
+package com.freemind.courseraoffline.download
+
+import android.app.Notification
+import android.content.Context
+import android.content.pm.ServiceInfo
+import android.os.Build
+import androidx.work.CoroutineWorker
+import androidx.work.ExistingWorkPolicy
+import androidx.work.ForegroundInfo
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import com.freemind.courseraoffline.data.db.AppDatabase
+import com.freemind.courseraoffline.data.db.ResourceState
+import com.freemind.courseraoffline.data.prefs.SettingsStore
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import java.io.File
+
+/**
+ * Processes the Room download queue with configurable concurrency. Runs as a
+ * foreground worker with a Wi-Fi constraint applied at enqueue time.
+ */
+class SyncWorker(
+    context: Context,
+    params: WorkerParameters,
+    private val db: AppDatabase,
+    private val files: FileLayout,
+    private val settings: SettingsStore,
+) : CoroutineWorker(context, params) {
+
+    private val dao get() = db.courseDao()
+
+    override suspend fun doWork(): Result {
+        val appSettings = settings.current()
+        val semaphore = Semaphore(appSettings.concurrency)
+        val queue = dao.downloadsFlow().first().filter { it.state == ResourceState.QUEUED }
+        if (queue.isEmpty()) return Result.success()
+
+        setForeground(createForegroundInfo(queue.size))
+        val downloader = FileDownloader(
+            client = DownloadQueue.defaultClient(),
+            baseUrl = appSettings.serverUrl,
+            onProgress = { done, total -> /* batched updates happen below */ },
+        )
+
+        coroutineScope {
+            queue.map { resource ->
+                async {
+                    semaphore.withPermit { process(resource, downloader, appSettings.serverUrl) }
+                }
+            }.awaitAll()
+        }
+        return Result.success()
+    }
+
+    private suspend fun process(resource: com.freemind.courseraoffline.data.db.ResourceEntity, downloader: FileDownloader, baseUrl: String) {
+        val now = System.currentTimeMillis()
+        val current = dao.resource(resource.resourceId) ?: return
+        if (current.state != ResourceState.QUEUED) return // cancelled while queued
+        dao.upsertResource(current.copy(state = ResourceState.RUNNING, updatedAt = now))
+        val destination = files.resourceFile(current.courseId, current.lessonId, current.resourceId, current.mime, current.name)
+        val part = File(destination.parentFile, destination.name + ".part")
+        try {
+            val result = downloader.download(
+                remotePath = current.remotePath,
+                destination = destination,
+                existingPart = part,
+                existingEtag = current.etag,
+                existingLastModified = current.lastModified,
+                isCancelled = {
+                    // Reflect per-item cancellation while running.
+                    kotlinx.coroutines.runBlocking { dao.resource(current.resourceId)?.state } != ResourceState.RUNNING
+                },
+            )
+            dao.upsertResource(
+                current.copy(
+                    state = ResourceState.DONE,
+                    localPath = result.file.absolutePath,
+                    bytesTotal = result.bytesTotal,
+                    bytesDownloaded = result.bytesTotal,
+                    etag = result.etag ?: current.etag,
+                    lastModified = result.lastModified ?: current.lastModified,
+                    error = null,
+                    updatedAt = System.currentTimeMillis(),
+                )
+            )
+            maybeDownloadCompanions(current, baseUrl, result)
+        } catch (e: Exception) {
+            val cancelled = dao.resource(current.resourceId)?.state == ResourceState.CANCELLED
+            dao.upsertResource(
+                current.copy(
+                    state = if (cancelled) ResourceState.REMOTE else ResourceState.FAILED,
+                    error = if (cancelled) null else (e.message ?: e.javaClass.simpleName),
+                    updatedAt = System.currentTimeMillis(),
+                )
+            )
+            if (!cancelled) part.delete()
+        }
+    }
+
+    /**
+     * Subtitles are small and needed offline for every downloaded video: fetch them
+     * through the subtitles endpoint (converted to VTT server-side) once the video is
+     * done, and store them under a synthetic resource id (negative) so the video row
+     * is never overwritten.
+     */
+    private suspend fun maybeDownloadCompanions(
+        resource: com.freemind.courseraoffline.data.db.ResourceEntity,
+        baseUrl: String,
+        result: FileDownloader.Result,
+    ) {
+        if (resource.kind != "video") return
+        val client = DownloadQueue.defaultClient()
+        val now = System.currentTimeMillis()
+        try {
+            val response = client.newCall(
+                okhttp3.Request.Builder()
+                    .url(baseUrl.trimEnd('/') + "/api/library/lessons/${resource.lessonId}/subtitles")
+                    .build()
+            ).execute()
+            response.use { resp ->
+                if (!resp.isSuccessful) return
+                val file = files.subtitlesFile(resource.courseId, resource.lessonId, resource.language)
+                file.parentFile?.mkdirs()
+                file.writeBytes(resp.body?.bytes() ?: return)
+                dao.upsertResource(
+                    com.freemind.courseraoffline.data.db.ResourceEntity(
+                        resourceId = -resource.lessonId, // synthetic id for the lesson subtitle track
+                        lessonId = resource.lessonId,
+                        courseId = resource.courseId,
+                        kind = "subtitle",
+                        name = "subtitles",
+                        language = resource.language,
+                        mime = "text/vtt",
+                        available = true,
+                        remotePath = "/api/library/lessons/${resource.lessonId}/subtitles",
+                        state = ResourceState.DONE,
+                        localPath = file.absolutePath,
+                        bytesTotal = file.length(),
+                        bytesDownloaded = file.length(),
+                        updatedAt = now,
+                    )
+                )
+            }
+        } catch (_: Exception) {
+            // Subtitles are optional; skip gracefully.
+        }
+    }
+
+    private fun createForegroundInfo(itemCount: Int): ForegroundInfo {
+        SyncNotifications.ensureChannel(applicationContext)
+        val notification = Notification.Builder(applicationContext, SyncNotifications.CHANNEL_ID)
+            .setContentTitle("Syncing courses")
+            .setContentText("$itemCount file(s) downloading")
+            .setSmallIcon(android.R.drawable.stat_sys_download)
+            .setOngoing(true)
+            .build()
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            ForegroundInfo(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+        } else {
+            ForegroundInfo(NOTIFICATION_ID, notification)
+        }
+    }
+
+    companion object {
+        const val UNIQUE_NAME = "content-sync"
+        private const val NOTIFICATION_ID = 42
+
+        /** Enqueue (or replace) the content sync run. */
+        fun enqueue(context: Context, requireWifi: Boolean) {
+            val request = androidx.work.OneTimeWorkRequest.Builder(SyncWorker::class.java)
+                .setConstraints(
+                    androidx.work.Constraints.Builder()
+                        .setRequiredNetworkType(
+                            if (requireWifi) androidx.work.NetworkType.UNMETERED
+                            else androidx.work.NetworkType.CONNECTED
+                        )
+                        .build()
+                )
+                .build()
+            WorkManager.getInstance(context).enqueueUniqueWork(
+                UNIQUE_NAME,
+                ExistingWorkPolicy.REPLACE,
+                request,
+            )
+        }
+    }
+}
