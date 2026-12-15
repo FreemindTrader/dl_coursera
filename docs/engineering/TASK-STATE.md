@@ -982,6 +982,54 @@ Branch `feature/coursera-dl-gui-downloader`, commits on top of `2334c92`, local 
 
 ### Still open
 
-- NAS deployment must install `cryptography` and set `OFFLINE_PLATFORM_DEVICE_AUTH=1`
-  to switch enforcement on; the phone must pair once over the same Wi-Fi first.
 - Publish-repo sync of both the manifest fix and this feature is pending.
+
+## 2026-12-15 — Device-auth backend deployed to dgnas (live) + emulator acceptance
+
+State: `INTEGRATION VERIFIED` against the live NAS. Commits `eeca61b` + `741c3a0`
+(compose flag), local only. Owner authorized the deployment and supplied the
+`tonyfreemind` sudo password, now recorded in
+`Z:/020-AiCompanyV5/Infrastructure/SECURITY-CREDENTIALS-dgnas.md` (owner-requested
+single location; never copy it into repositories, logs or transcripts).
+
+### Deployment
+
+- Transfer path changed from the previous SMB robocopy (SMB now unreachable from
+  the workstation, error 53) to `scp -O` over SSH — the Synology SFTP subsystem
+  rejects absolute `/volume1` targets, the legacy SCP protocol works.
+- Files synced (hash-verified against the NAS tree, which was otherwise current):
+  `backend/app/{main,models,config}.py`, `backend/app/api/routes_device.py`,
+  `backend/app/services/device_pairing.py`, `backend/requirements.txt`,
+  `backend/tests/{test_device_auth,test_api}.py`,
+  `docker/docker-compose.yml` (now sets `OFFLINE_PLATFORM_DEVICE_AUTH: "1"`).
+- Rebuild: `docker compose up -d --build` in compose project **`docker`** (the
+  container was originally created from `offline_platform/docker/` as the compose
+  working directory — running from `src/` creates a conflicting second project).
+  2 m 2 s, container recreated, `Up (healthy)`.
+- Container verified: `cryptography 51.0.1` installed, `OFFLINE_PLATFORM_DEVICE_AUTH=1`.
+- Live API: `/api/health` 200 with **95 courses / 5833 lessons** (DB intact across
+  the rebuild), `/api/device/devices` 200, `/api/library/courses` 200 (LAN bypass).
+
+### Emulator acceptance against the live NAS
+
+- App re-pointed at `http://10.86.12.88:8484`, paired again: "Paired (device 1)"
+  — `sdk_gphone64_x86_64`, visible in `/api/device/devices` with `last_used_at`.
+- Strict-mode proof: with `OFFLINE_PLATFORM_DEVICE_AUTH_LAN_TRUST=0` temporarily
+  set (every request needs a token, the cellular-equivalent condition), the
+  container log shows the automatic transparent re-auth:
+  `GET /api/settings 401 → POST /api/device/challenge 200 →
+  POST /api/device/verify 200 → GET /api/settings 200 →
+  /api/library/programs 200 → /api/coursera/enrolled 200 → /api/downloads 200 ×N`,
+  and My Courses rendered fully in the app. LAN trust was then restored to the
+  default (override removed, container recreated, env re-verified).
+
+### Operational note (recorded decision)
+
+- With the default `LAN_TRUST=1`, clients whose traffic reaches the NAS from a
+  private-range source are exempt from the token. If the phone's cellular path
+  terminates over WireGuard, its source address is a private 10.x peer address and
+  the bypass would apply; if it terminates via the public address (ddns-go /
+  IPv6 AAAA), enforcement applies as intended. If key enforcement is ever wanted
+  for the WireGuard path too, set `OFFLINE_PLATFORM_DEVICE_AUTH_LAN_TRUST: "0"`
+  in the NAS compose and accept that LAN browser access also needs pairing
+  (the web UI cannot sign challenges yet).
