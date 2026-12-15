@@ -864,3 +864,52 @@ State: `BLOCKED` — one admin action outstanding.
   -avd coursera_test -no-window -gpu swiftshader_indirect -no-snapshot -no-audio
   -no-boot-anim -memory 3072 -cores 4`
   then `adb install` app-debug.apk and drive the UI via adb screencap.
+
+## 2026-12-15 — Emulator unblocked; SyncWorker FGS crash fixed (owner-reported sync bug)
+
+State: `INTEGRATION VERIFIED` on the emulator. Commit `da35bff`
+(branch `feature/coursera-dl-gui-downloader`), local only, not pushed.
+
+### Emulator unblocked
+
+- `HypervisorPlatform` was enabled with DISM in an elevated session and the
+  workstation rebooted. `emulator-check accel` → exit 0, `WHPX(10.0.26100) is
+  installed and usable`. AVD `coursera_test` boots to Android 14 and reaches the
+  NAS at `http://10.86.12.88:8484` (connection test: 95 courses / 5833 lessons).
+- Emulator notes: `adb exec-out screencap -p` returns a black frame on this
+  gfxstream setup — capture with `adb shell screencap /sdcard/x.png` + `adb pull`
+  instead. Program/course detail screens hide the bottom tab bar; drive them by
+  back-navigation or uiautomator dump bounds.
+
+### Owner-reported bug: "sync specialization exits the app; downloads stay in queue"
+
+1. **Root cause (crash, fixed in `da35bff`):** when the download worker actually
+   runs, `SyncWorker.setForeground()` starts WorkManager's
+   `SystemForegroundService` with `FOREGROUND_SERVICE_TYPE_DATA_SYNC`, but the
+   merged manifest declared that service with **no** `foregroundServiceType`.
+   On API 34 `startForeground` throws `IllegalArgumentException: foregroundServiceType
+   0x00000001 is not a subset of foregroundServiceType attribute 0x00000000`,
+   the app process dies, WorkManager restarts the service and it crashes again in
+   a loop. Captured verbatim from logcat on the emulator.
+   Fix: app manifest overrides the service element with
+   `android:foregroundServiceType="dataSync"` + `tools:node="merge"` (verified in
+   the merged APK manifest: `foregroundServiceType(0x01010599)=0x00000001`).
+2. **Second stall (configuration, not a code bug):** `SyncWorker.enqueue` applies
+   `NetworkType.UNMETERED` when Settings > "Wi-Fi only downloads" is on (default).
+   The emulator sits on a metered cellular network, so the worker stayed
+   ENQUEUED and all 110 Room rows stayed QUEUED (verified by reading
+   `coursera-offline.db` via `run-as ... sqlite3`: 110 QUEUED, 0 RUNNING).
+   Toggle the setting off (or use Wi-Fi) for the worker to run.
+3. **Emulator acceptance after the fix:** tapped "Sync all 10 courses to phone"
+   → Home banner "Syncing: 110 file(s) in progress"; DB showed
+   `DONE=4 (23.1 MB), RUNNING=2 (181 MB and increasing), QUEUED=105`, app process
+   alive, no AndroidRuntime entries. One row FAILED with "unexpected end of
+   stream" (transient transfer drop; Retry available).
+4. `:app:assembleDebug` and `:app:testDebugUnitTest` exit 0 after the change.
+
+### Still open
+
+- Publish-repo (`coursera-offline-platform`) `android/` copy of the manifest fix
+  is not synced.
+- Full 110-file transfer completion and airplane-mode playback acceptance are
+  still pending (multi-GB over Wi-Fi).

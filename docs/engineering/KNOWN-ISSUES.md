@@ -79,3 +79,13 @@ Repository: `FreemindTrader/dl_coursera` · Branch: `feature/jellyfin-nfo-and-ib
 | Whole-specialization downloads | Delivered | Online program cards POST the specialization URL to `/api/downloads` (one NAS job for all courses); ProgramDetail screen queues all program courses to the phone in one tap. |
 | Android UI parity with web My Courses | Delivered | `MyCoursesScreen`/`CourseCardModel` port the web model and states verbatim; 2-column grid for phone. |
 | On-device acceptance (pending fix, program sync, posters) | Still open | Requires a phone or emulator. |
+
+## 2026-12-15 — Specialization sync crashed the app and downloads never started (resolved)
+
+| Issue | Status | Evidence / resolution |
+| --- | --- | --- |
+| Tapping "Sync all N courses to phone" made the app exit | Resolved (`da35bff`) | WorkManager `SystemForegroundService` started with `FOREGROUND_SERVICE_TYPE_DATA_SYNC` while the merged manifest declared no `foregroundServiceType`; on API 34 `startForeground` throws `IllegalArgumentException` (captured on the emulator). App manifest now overrides the service with `android:foregroundServiceType="dataSync"` + `tools:node="merge"`. JVM tests never caught it: foreground-service typing is Android-runtime only. |
+| Downloads stuck in queue forever | Resolved (two causes) | (1) The FGS crash above killed the worker before any transfer — after the fix, queued files transfer (RUNNING bytes increasing on the emulator). (2) With "Wi-Fi only downloads" ON, the worker carries an `UNMETERED` constraint; on a metered network (emulator 3G) it never runs and rows stay QUEUED — verified via `run-as ... sqlite3`. Toggle the setting off or use Wi-Fi. |
+| UI shows "downloading…" with no error for rows that then fail | Open — UX gap | `CourseDetailScreen` labels QUEUED/RUNNING as "downloading…" but FAILED rows lose the suffix and the failure reason is only in Room (`resources.error`); the Downloads screen exposes per-item errors, the course list does not. |
+| One video failed with "unexpected end of stream" during emulator acceptance | Transient | OkHttp read dropped mid-transfer (`01@.mp4`); Retry re-queues it. If it recurs for the same file, compare with the NAS resource endpoint before suspecting the downloader. |
+| Emulator screen capture is black via `adb exec-out screencap -p` | Workaround known | gfxstream capture path returns a black frame; use `adb shell screencap /sdcard/x.png` + `adb pull`. |
