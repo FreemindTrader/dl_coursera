@@ -1039,3 +1039,58 @@ single location; never copy it into repositories, logs or transcripts).
   for the WireGuard path too, set `OFFLINE_PLATFORM_DEVICE_AUTH_LAN_TRUST: "0"`
   in the NAS compose and accept that LAN browser access also needs pairing
   (the web UI cannot sign challenges yet).
+
+## 2026-12-16 — LAN full-speed downloads + full visual acceptance pass on live NAS
+
+State: INTEGRATION VERIFIED (app functions exercised on emulator against live dgnas)
+
+### LAN full-speed download (commit fbe1e70)
+
+- New `android/.../download/DownloadLanes.kt`: lane decision = queue size when the
+  network is unmetered or the server host is a private address, else the user
+  concurrency setting. `SyncWorker.doWork` computes `isUnmeteredNetwork()` via
+  ConnectivityManager and sizes the Semaphore from that.
+- Settings label now "Download concurrency (cellular/remote)" with a note that LAN
+  transfers are always full-parallel.
+- Tests: `DownloadLanesTest` (5 JVM tests) pass; `:app:testDebugUnitTest` and
+  `:app:assembleDebug` exit 0 (run before commit).
+- Live proof on dgnas (10 Gb LAN, Wi-Fi 6 emulator): DB showed 7 simultaneous
+  RUNNING rows (previous cap was 2); 220 videos (3544 MB) completed, FAILED=0.
+
+### Visual functional pass (emulator vs http://10.86.12.88:8484)
+
+- Playback: lesson "Course Introduction" (course 19, Build RAG Applications) played
+  via Play button; video frames + subtitles render; confirmed advancing (later
+  slide + new subtitle line vs first screenshot).
+- Progress persistence: `pending_progress` accumulated 21 position entries
+  (8.5s → 118.4s) for lesson 1369; `Settings → Sync Progress Now` pushed them —
+  NAS `/api/progress/lessons/1369` then returned
+  `{"completed":true,"position_seconds":172.401}` and the local queue drained to 0.
+  App showed "Progress synced: 31 change(s)".
+- Course/specialization progress reflected everywhere after sync: My Courses
+  "IBM RAG and Agentic AI — 1%", spec page "Learning Progress: 3%", course detail
+  "1/33 lessons · 3%", Home offline card "1/33 lessons · 3%" with progress bar.
+- Reading screen: "Read" on "Course Overview" renders the full HTML article
+  correctly (verified text). Minor: an empty audio player (0:00/0:00) shows at the
+  top of the reading WebView — narration audio is not part of the videos-only
+  download; harmless but could be hidden.
+- Downloads screen: storage summary (3548 MB used · 1 GB free), Completed list with
+  per-file Delete; Delete on a 10 MB entry removed it from the list. Cosmetic:
+  entries display the raw filename ("video: 01@.mp4") instead of the lesson title;
+  storage total does not refresh immediately after delete (updates on next visit).
+- Settings screen: pairing status "Paired as \"sdk_gphone64_x86_64\" (device 1)",
+  toggles, concurrency buttons, pairing explainer all render correctly.
+- Emulator automation notes: `screencap` needs device-side save + pull (Git Bash
+  mangles /sdcard paths unless MSYS_NO_PATHCONV=1); two BACK presses from a detail
+  screen can exit the app — navigate with bottom tabs instead; use
+  `uiautomator dump` for exact tap coordinates (Compose views are invisible to
+  screenshot-based estimates).
+
+### Still open
+
+- Airplane-mode offline playback + progress round-trip after reconnect (long-
+  standing acceptance item; the pieces verified above suggest it will hold).
+- APK install on the owner's phone (owner action).
+- Readings are REMOTE (306 subtitle/reading items not queued) — reading lessons
+  currently fetch content on demand; offline reading of non-downloaded lessons
+  unverified.
