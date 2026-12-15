@@ -839,3 +839,28 @@ fix "develop generative ai applications get started" stuck at pending.
 5. Verified: `gradlew :app:assembleDebug :app:testDebugUnitTest` BUILD SUCCESSFUL; 28/28
    JVM tests OK (incl. 9 new parity tests in `CourseCardModelTest`). Not yet executed:
    on-device acceptance (pending fix, program sync, poster rendering).
+
+## 2026-12-15 — Android emulator setup on the workstation (BLOCKED on WHPX)
+
+State: `BLOCKED` — one admin action outstanding.
+
+- Installed into workspace `toolchain/android-sdk`: `emulator` 37.3.10 and
+  `system-images;android-34;google_apis;x86_64` (5.3 GB via sdkmanager). AVD
+  `coursera_test` (pixel_5) created at `~/.android/avd/`.
+- QEMU crashed loading `api-ms-win-crt-utility-l1-1-0.dll` (missing UCRT forwarder
+  DLLs on this Server 2025 install). Fix: prepend
+  `C:/Program Files\dotnet\shared\Microsoft.NETCore.App\6.0.28` (bundles the full
+  api-ms-win-crt-* set) to PATH before launching `emulator.exe`. Verified to get
+  past the loader error.
+- Boot now fails with "x86_64 emulation currently requires hardware acceleration":
+  `Hyper-V` is detected but the `HypervisorPlatform` (Windows Hypervisor Platform)
+  optional feature is not enabled. Enabling requires admin; CodeBuddy runs
+  non-elevated and the sandbox was ruled out (same failure with sandbox off).
+- Unblock step (owner, elevated PowerShell):
+  `DISM /Online /Enable-Feature /All /FeatureName:HypervisorPlatform /NoRestart`
+  then reboot. Retry boot command (Git Bash):
+  `PATH="/c/Program Files/dotnet/shared/Microsoft.NETCore.App/6.0.28:$PATH"
+  ANDROID_SDK_ROOT=<ws>/toolchain/android-sdk <ws>/toolchain/android-sdk/emulator/emulator.exe
+  -avd coursera_test -no-window -gpu swiftshader_indirect -no-snapshot -no-audio
+  -no-boot-anim -memory 3072 -cores 4`
+  then `adb install` app-debug.apk and drive the UI via adb screencap.
