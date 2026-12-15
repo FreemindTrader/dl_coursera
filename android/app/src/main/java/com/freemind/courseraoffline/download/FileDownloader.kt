@@ -35,6 +35,7 @@ class FileDownloader(
         existingEtag: String?,
         existingLastModified: String?,
         isCancelled: () -> Boolean,
+        onProgress: (bytesDownloaded: Long, bytesTotal: Long) -> Unit = this.onProgress,
     ): Result = withContext(Dispatchers.IO) {
         val part = File(destination.parentFile, destination.name + ".part")
         var resumeFrom = 0L
@@ -104,8 +105,7 @@ class FileDownloader(
                         if (read == -1) break
                         out.write(buffer, 0, read)
                         bytesDone += read
-                        if (contentLength > 0) onProgress(bytesDone, contentLength)
-                    }
+                        if (contentLength > 0) onProgress(bytesDone, contentLength)                    }
                 }
             }
 

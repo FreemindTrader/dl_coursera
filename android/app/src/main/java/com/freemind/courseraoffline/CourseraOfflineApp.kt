@@ -2,6 +2,8 @@ package com.freemind.courseraoffline
 
 import android.app.Application
 import androidx.work.Configuration
+import androidx.work.ListenableWorker
+import androidx.work.WorkerParameters
 import com.freemind.courseraoffline.data.api.CourseraApi
 import com.freemind.courseraoffline.data.db.AppDatabase
 import com.freemind.courseraoffline.data.prefs.SettingsStore
@@ -79,5 +81,25 @@ class CourseraOfflineApp : Application(), Configuration.Provider {
     override val workManagerConfiguration: Configuration
         get() = Configuration.Builder()
             .setMinimumLoggingLevel(android.util.Log.INFO)
+            // SyncWorker needs container deps (db/files/settings); WorkManager's default
+            // reflection factory only knows (Context, WorkerParameters) constructors, so
+            // without this factory the worker fails to instantiate on-device and queued
+            // downloads stay "pending" forever.
+            .setWorkerFactory(object : androidx.work.WorkerFactory() {
+                override fun createWorker(
+                    appContext: android.content.Context,
+                    workerClassName: String,
+                    workerParameters: WorkerParameters,
+                ): ListenableWorker? = when (workerClassName) {
+                    SyncWorker::class.java.name -> SyncWorker(
+                        appContext,
+                        workerParameters,
+                        container.db,
+                        container.files,
+                        container.settings,
+                    )
+                    else -> null
+                }
+            })
             .build()
 }

@@ -3,6 +3,7 @@ package com.freemind.courseraoffline.data.api
 import okhttp3.ResponseBody
 import retrofit2.http.Body
 import retrofit2.http.GET
+import retrofit2.http.POST
 import retrofit2.http.PUT
 import retrofit2.http.Path
 import retrofit2.http.Query
@@ -51,4 +52,40 @@ interface CourseraApi {
 
     @GET("api/progress/courses/{courseId}")
     suspend fun courseProgress(@Path("courseId") courseId: Int): CourseProgressOut
+
+    // ---- My Courses (mirrors the web MyCoursesPage data layer) ----------------
+
+    @GET("api/library/programs")
+    suspend fun programs(): ProgramListOut
+
+    @GET("api/coursera/enrolled")
+    suspend fun enrolled(
+        @Query("q") q: String? = null,
+        @Query("refresh") refresh: Int = 0,
+    ): EnrolledOut
+
+    @GET("api/auth/status")
+    suspend fun authStatus(@Query("validate") validate: Int = 0): AuthStatusOut
+
+    @GET("api/settings")
+    suspend fun settings(): SettingsOut
+
+    @GET("api/downloads")
+    suspend fun downloads(): List<DownloadJobOut>
+
+    @POST("api/downloads")
+    suspend fun createDownload(@Body payload: DownloadCreateIn): DownloadJobOut
+
+    @POST("api/downloads/{jobId}/cancel")
+    suspend fun cancelDownload(@Path("jobId") jobId: Int): DownloadJobOut
+
+    @POST("api/downloads/{jobId}/retry")
+    suspend fun retryDownload(@Path("jobId") jobId: Int): DownloadJobOut
+
+    /** Server-side poster cache (Coursera CDN is never hotlinked). */
+    @GET("api/coursera/poster/{slug}")
+    suspend fun poster(
+        @Path("slug") slug: String,
+        @Query("type") type: String = "course",
+    ): ResponseBody
 }

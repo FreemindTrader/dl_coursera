@@ -58,10 +58,10 @@ fun DownloadsScreen(container: AppContainer) {
                         } else 0f
                         LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
                         Row {
-                            Text(
-                                if (resource.bytesTotal > 0) {
-                                    "${resource.bytesDownloaded / 1024} / ${resource.bytesTotal / 1024} KB"
-                                } else "pending…",
+                        Text(
+                            if (resource.bytesTotal > 0) {
+                                "${resource.bytesDownloaded / 1024} / ${resource.bytesTotal / 1024} KB"
+                            } else if (resource.state == ResourceState.QUEUED) "queued…" else "starting…",
                                 style = MaterialTheme.typography.bodySmall,
                                 modifier = Modifier.weight(1f),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,

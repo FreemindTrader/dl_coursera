@@ -147,6 +147,36 @@ class LibraryRepository(
             dao.upsertCourses(listOf(it.copy(artworkFile = file.absolutePath)))
         }
     }
+
+    /**
+     * Queue every downloadable resource of the given courses for phone sync
+     * (used by "Sync all courses to phone" on a program). Returns the number
+     * of resources queued.
+     */
+    suspend fun enqueueWholeCourses(
+        courseIds: List<Int>,
+        videoOnly: Boolean,
+        queue: com.freemind.courseraoffline.download.DownloadQueue,
+    ): Int {
+        var queued = 0
+        for (courseId in courseIds) {
+            // Refresh first so freshly downloaded NAS courses appear without a manual sync.
+            refreshCourse(courseId)
+            val lessons = dao.lessonsForCourse(courseId)
+            if (lessons.isEmpty()) continue
+            val resources = dao.resourcesForLessons(lessons.map { it.lessonId })
+            val selection = com.freemind.courseraoffline.download.SelectionEstimator.select(
+                lessons.associate { it.lessonId to resources.filter { r -> r.lessonId == it.lessonId } },
+                lessons.map { it.lessonId }.toSet(),
+                videoOnly,
+            )
+            if (selection.resources.isNotEmpty()) {
+                queue.enqueue(selection.resources)
+                queued += selection.resources.size
+            }
+        }
+        return queued
+    }
 }
 
 data class CatalogRows(

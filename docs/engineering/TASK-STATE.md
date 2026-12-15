@@ -806,3 +806,36 @@ Root causes fixed:
 Verification: frontend `npm test -- --run` 22/22 OK, `npm run build` OK;
 Android `./gradlew :app:assembleDebug :app:testDebugUnitTest` BUILD SUCCESSFUL,
 18/18 JVM tests OK, app-debug.apk 21.5 MB. NAS redeploy required (frontend changed).
+
+## 2026-12-15 — Android My Courses UI (web parity) + stuck-download fix
+
+State: `TEST VERIFIED` (on-device acceptance still pending).
+
+Owner requirements: Android UX must equal the web app exactly; sections ordered
+Specializations & Certificates -> Enrolled courses -> Downloaded courses; whole
+specialization downloads in one go; 4-per-row web grid flows into 2-per-row on phone;
+fix "develop generative ai applications get started" stuck at pending.
+
+1. Stuck-pending root cause FIXED: `SyncWorker` had no `(Context, WorkerParameters)`
+   constructor and no `WorkerFactory` was configured, so WorkManager could not
+   instantiate the worker on-device; Room rows stayed QUEUED forever. Added a custom
+   `WorkerFactory` in `CourseraOfflineApp.workManagerConfiguration`. Also: stale RUNNING
+   rows are requeued at run start, worker cancellation now requeues (not FAILED), and
+   progress is written to Room in 256 KB/5% batches so the Downloads screen shows real
+   bytes instead of "pending…".
+2. My Courses parity: new `MyCoursesScreen` (port of `MyCoursesPage.tsx`), `ProgramDetailScreen`,
+   `CourseCardModel.kt` (port of `courseStates.ts` + program logic), NAS poster thumbnails
+   with initials fallback, 2-column grid. Sections, card states, badges and action buttons
+   (Download / Cancel download / Retry download / Start-Continue Learning / Review Course /
+   View import status / Download all courses / Download remaining courses / All courses in
+   your library) match the web exactly.
+3. Whole-specialization downloads: OnlineProgramCard "Download all courses" POSTs the
+   specialization URL to `/api/downloads` (NAS downloads all courses in one job, same as
+   web); ProgramDetail "Sync all N courses to phone" enqueues every lesson of every course
+   in the program (`LibraryRepository.enqueueWholeCourses`).
+4. New APIs in `CourseraApi`: `/api/library/programs`, `/api/coursera/enrolled`,
+   `/api/auth/status`, `/api/settings`, `/api/downloads` (+cancel/retry), `/api/coursera/poster`.
+   4 s job polling mirrors the web dashboard.
+5. Verified: `gradlew :app:assembleDebug :app:testDebugUnitTest` BUILD SUCCESSFUL; 28/28
+   JVM tests OK (incl. 9 new parity tests in `CourseCardModelTest`). Not yet executed:
+   on-device acceptance (pending fix, program sync, poster rendering).

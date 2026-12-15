@@ -68,3 +68,14 @@ Repository: `FreemindTrader/dl_coursera` · Branch: `feature/jellyfin-nfo-and-ib
 | Android download resume always restarted from byte 0 | Resolved | `FileDownloader.kt` expected `Content-Range: bytes=N-` but Starlette emits `bytes N-M/total`. Resume now parses the start offset from both forms. |
 | Backend subtitle endpoint suspected | Ruled out | Live NAS responses for lessons 1369/1371/1373/1374/1331 are distinct and topically correct; archive video<->SRT durations match per lesson. |
 | On-device acceptance of Android playback | Still open | Requires a phone or emulator (airplane-mode playback, progress round-trip). |
+
+## 2026-12-15 — Android downloads stuck at "pending" (resolved) + My Courses parity
+
+| Issue | Status | Evidence / resolution |
+| --- | --- | --- |
+| Android download jobs stuck at "pending…" forever | Resolved (root cause) | `SyncWorker` lacked a `(Context, WorkerParameters)` constructor and no `WorkerFactory` was configured, so WorkManager could not instantiate it on-device; the queue in Room stayed QUEUED. Custom `WorkerFactory` added to `CourseraOfflineApp`; JVM tests never caught it because WorkManager is Android-runtime only. |
+| Downloads screen showed no progress | Resolved | Progress was never persisted during transfer; now batched (256 KB / 5%) into Room. |
+| Worker cancelled mid-run marked resources FAILED | Resolved | `CancellationException` now requeues the resource. |
+| Whole-specialization downloads | Delivered | Online program cards POST the specialization URL to `/api/downloads` (one NAS job for all courses); ProgramDetail screen queues all program courses to the phone in one tap. |
+| Android UI parity with web My Courses | Delivered | `MyCoursesScreen`/`CourseCardModel` port the web model and states verbatim; 2-column grid for phone. |
+| On-device acceptance (pending fix, program sync, posters) | Still open | Requires a phone or emulator. |

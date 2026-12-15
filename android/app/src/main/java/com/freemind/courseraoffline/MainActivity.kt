@@ -21,7 +21,8 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.freemind.courseraoffline.ui.courses.CourseDetailScreen
-import com.freemind.courseraoffline.ui.courses.CoursesScreen
+import com.freemind.courseraoffline.ui.courses.MyCoursesScreen
+import com.freemind.courseraoffline.ui.courses.ProgramDetailScreen
 import com.freemind.courseraoffline.ui.downloads.DownloadsScreen
 import com.freemind.courseraoffline.ui.home.HomeScreen
 import com.freemind.courseraoffline.ui.player.PlayerScreen
@@ -31,7 +32,8 @@ import com.freemind.courseraoffline.ui.theme.CourseraOfflineTheme
 
 object Routes {
     const val HOME = "home"
-    const val COURSES = "courses"
+    const val MY_COURSES = "my-courses"
+    const val PROGRAM_DETAIL = "program/{collectionSlug}"
     const val COURSE_DETAIL = "course/{courseId}"
     const val DOWNLOADS = "downloads"
     const val SETTINGS = "settings"
@@ -39,6 +41,7 @@ object Routes {
     const val READING = "reading/{lessonId}"
 
     fun course(courseId: Int) = "course/$courseId"
+    fun program(collectionSlug: String) = "program/$collectionSlug"
     fun player(lessonId: Int) = "player/$lessonId"
     fun reading(lessonId: Int) = "reading/$lessonId"
 }
@@ -65,7 +68,7 @@ fun AppScaffold(container: AppContainer) {
 
     val tabs = listOf(
         Tab(Routes.HOME, "Home", R.drawable.ic_tab_home),
-        Tab(Routes.COURSES, "Courses", R.drawable.ic_tab_courses),
+        Tab(Routes.MY_COURSES, "My Courses", R.drawable.ic_tab_courses),
         Tab(Routes.DOWNLOADS, "Downloads", R.drawable.ic_tab_downloads),
         Tab(Routes.SETTINGS, "Settings", R.drawable.ic_tab_settings),
     )
@@ -109,8 +112,28 @@ fun AppScaffold(container: AppContainer) {
             composable(Routes.HOME) {
                 HomeScreen(container) { courseId -> navController.navigate(Routes.course(courseId)) }
             }
-            composable(Routes.COURSES) {
-                CoursesScreen(container) { courseId -> navController.navigate(Routes.course(courseId)) }
+            composable(Routes.MY_COURSES) {
+                MyCoursesScreen(
+                    container = container,
+                    onOpenCourse = { courseId -> navController.navigate(Routes.course(courseId)) },
+                    onOpenProgram = { slug -> navController.navigate(Routes.program(slug)) },
+                    onOpenDownloads = {
+                        navController.navigate(Routes.DOWNLOADS) {
+                            popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
+                    },
+                )
+            }
+            composable(Routes.PROGRAM_DETAIL) { entry ->
+                val slug = entry.arguments?.getString("collectionSlug") ?: return@composable
+                ProgramDetailScreen(
+                    container = container,
+                    collectionSlug = slug,
+                    onBack = { navController.popBackStack() },
+                    onOpenCourse = { courseId -> navController.navigate(Routes.course(courseId)) },
+                )
             }
             composable(Routes.COURSE_DETAIL) { entry ->
                 val courseId = entry.arguments?.getString("courseId")?.toIntOrNull() ?: return@composable

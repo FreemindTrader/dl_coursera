@@ -120,3 +120,108 @@ data class CourseProgressOut(
     @SerialName("last_lesson_id") val lastLessonId: Int? = null,
     @SerialName("last_accessed") val lastAccessed: String? = null,
 )
+
+// ---- My Courses (mirrors the web MyCoursesPage data layer) --------------------
+
+@Serializable
+data class AuthStatusOut(
+    @SerialName("cookies_path") val cookiesPath: String = "",
+    @SerialName("cookies_exists") val cookiesExists: Boolean = false,
+    val authenticated: Boolean = false,
+    @SerialName("user_id") val userId: String? = null,
+    val error: String? = null,
+    @SerialName("login_in_progress") val loginInProgress: Boolean = false,
+    @SerialName("validated_at") val validatedAt: String? = null,
+    @SerialName("expires_at") val expiresAt: Long? = null,
+)
+
+@Serializable
+data class EnrolledCourseOut(
+    val id: String,
+    val slug: String,
+    val title: String,
+    val description: String = "",
+    @SerialName("partner_name") val partnerName: String? = null,
+    @SerialName("in_library") val inLibrary: Boolean = false,
+)
+
+@Serializable
+data class EnrolledProgramOut(
+    val slug: String,
+    val title: String,
+    val description: String = "",
+    @SerialName("photo_url") val photoUrl: String? = null,
+    @SerialName("partner_name") val partnerName: String? = null,
+    @SerialName("course_count") val courseCount: Int = 0,
+    @SerialName("in_library_courses") val inLibraryCourses: Int = 0,
+    val courses: List<EnrolledCourseOut> = emptyList(),
+)
+
+@Serializable
+data class EnrolledOut(
+    val authenticated: Boolean = false,
+    val error: String? = null,
+    val courses: List<EnrolledCourseOut> = emptyList(),
+    val programs: List<EnrolledProgramOut> = emptyList(),
+)
+
+@Serializable
+data class ProgramOut(
+    @SerialName("collection_slug") val collectionSlug: String,
+    val title: String,
+    @SerialName("course_count") val courseCount: Int = 0,
+    @SerialName("artwork_url") val artworkUrl: String? = null,
+    @SerialName("lesson_count") val lessonCount: Int = 0,
+    @SerialName("completed_count") val completedCount: Int = 0,
+    @SerialName("progress_percent") val progressPercent: Double = 0.0,
+    @SerialName("last_accessed") val lastAccessed: String? = null,
+    val courses: List<CourseSummaryOut> = emptyList(),
+)
+
+@Serializable
+data class ProgramListOut(
+    val programs: List<ProgramOut> = emptyList(),
+    val total: Int = 0,
+)
+
+@Serializable
+data class DownloadJobOut(
+    val id: Int,
+    val slug: String,
+    val url: String,
+    val spec: Boolean = false,
+    val status: String,
+    val progress: Double = 0.0,
+    val message: String = "",
+    val error: String = "",
+    @SerialName("created_at") val createdAt: String = "",
+    @SerialName("started_at") val startedAt: String? = null,
+    @SerialName("finished_at") val finishedAt: String? = null,
+)
+
+@Serializable
+data class DownloadOptionsIn(
+    val quizzes: Boolean = false,
+    @SerialName("reading_audio") val readingAudio: Boolean = false,
+    val subtitles: String = "en",
+)
+
+@Serializable
+data class DownloadCreateIn(
+    val url: String,
+    val options: DownloadOptionsIn = DownloadOptionsIn(),
+)
+
+@Serializable
+data class SettingsOut(
+    @SerialName("library_root") val libraryRoot: String = "",
+    @SerialName("media_root") val mediaRoot: String = "",
+    @SerialName("cookies_path") val cookiesPath: String = "",
+    @SerialName("cookies_exists") val cookiesExists: Boolean = false,
+    @SerialName("download_dir") val downloadDir: String = "",
+    @SerialName("downloader_python") val downloaderPython: String = "",
+    @SerialName("subtitle_languages") val subtitleLanguages: String = "en",
+    @SerialName("download_quizzes") val downloadQuizzes: String = "false",
+    @SerialName("download_reading_audio") val downloadReadingAudio: String = "false",
+    @SerialName("playback_speed") val playbackSpeed: String = "1",
+)

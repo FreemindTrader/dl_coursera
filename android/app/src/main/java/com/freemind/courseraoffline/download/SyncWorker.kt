@@ -38,6 +38,12 @@ class SyncWorker(
     override suspend fun doWork(): Result {
         val appSettings = settings.current()
         val semaphore = Semaphore(appSettings.concurrency)
+        // Recovery: rows left RUNNING by a previous run that was cancelled or killed
+        // would never be picked up again (only QUEUED is processed).
+        val stuckRunning = dao.downloadsFlow().first().filter { it.state == ResourceState.RUNNING }
+        if (stuckRunning.isNotEmpty()) {
+            dao.upsertResources(stuckRunning.map { it.copy(state = ResourceState.QUEUED, updatedAt = System.currentTimeMillis()) })
+        }
         val queue = dao.downloadsFlow().first().filter { it.state == ResourceState.QUEUED }
         if (queue.isEmpty()) return Result.success()
 
@@ -45,7 +51,7 @@ class SyncWorker(
         val downloader = FileDownloader(
             client = DownloadQueue.defaultClient(),
             baseUrl = appSettings.serverUrl,
-            onProgress = { done, total -> /* batched updates happen below */ },
+            onProgress = { done, total -> /* per-resource updates are written in process() */ },
         )
 
         coroutineScope {
@@ -66,6 +72,9 @@ class SyncWorker(
         val destination = files.resourceFile(current.courseId, current.lessonId, current.resourceId, current.mime, current.name)
         val part = File(destination.parentFile, destination.name + ".part")
         try {
+            // Batched progress reporting so the Downloads screen shows real bytes
+            // instead of a permanent "pending…" (>=256 KB or >=5% delta).
+            var lastReported = 0L
             val result = downloader.download(
                 remotePath = current.remotePath,
                 destination = destination,
@@ -75,6 +84,20 @@ class SyncWorker(
                 isCancelled = {
                     // Reflect per-item cancellation while running.
                     kotlinx.coroutines.runBlocking { dao.resource(current.resourceId)?.state } != ResourceState.RUNNING
+                },
+                onProgress = { done, total ->
+                    if (total > 0 && (done - lastReported >= 256 * 1024 || done * 100 / total != lastReported * 100 / maxOf(total, 1L))) {
+                        lastReported = done
+                        kotlinx.coroutines.runBlocking {
+                            dao.resource(current.resourceId)?.let {
+                                if (it.state == ResourceState.RUNNING) {
+                                    dao.upsertResource(
+                                        it.copy(bytesTotal = total, bytesDownloaded = done, updatedAt = System.currentTimeMillis())
+                                    )
+                                }
+                            }
+                        }
+                    }
                 },
             )
             dao.upsertResource(
@@ -90,6 +113,13 @@ class SyncWorker(
                 )
             )
             maybeDownloadCompanions(current, baseUrl, result)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            // The worker was cancelled/replaced (e.g. a new sync was enqueued):
+            // requeue so the download resumes on the next run instead of dying.
+            dao.upsertResource(
+                current.copy(state = ResourceState.QUEUED, error = null, updatedAt = System.currentTimeMillis())
+            )
+            throw e
         } catch (e: Exception) {
             val cancelled = dao.resource(current.resourceId)?.state == ResourceState.CANCELLED
             dao.upsertResource(
