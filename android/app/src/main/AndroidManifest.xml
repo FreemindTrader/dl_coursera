@@ -28,6 +28,16 @@
             </intent-filter>
         </activity>
 
+        <!--
+          WorkManager's SystemForegroundService is started with FOREGROUND_SERVICE_TYPE_DATA_SYNC
+          by SyncWorker.setForeground(). The library manifest declares the service with no type,
+          which crashes with IllegalArgumentException on API 34+; this override declares dataSync.
+        -->
+        <service
+            android:name="androidx.work.impl.foreground.SystemForegroundService"
+            android:foregroundServiceType="dataSync"
+            tools:node="merge" />
+
         <!-- WorkManager on-demand initialization (no default initializer). -->
         <provider
             android:name="androidx.startup.InitializationProvider"
