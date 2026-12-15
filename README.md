@@ -2,11 +2,13 @@
 
 # 🎓 Coursera Offline Platform
 
-**Your courses. Your device. Zero internet.**
+**Your courses. Your devices. Zero internet.**
 
 A local-first learning platform that turns your Coursera downloads into a private,
 Netflix-style course library — real video playback, subtitles, narrated readings, progress
-tracking and a beautiful web UI that runs entirely on your machine.
+tracking and a beautiful web UI that runs entirely on your machine. A native **Android
+app** syncs selected courses to your phone for fully offline study and syncs your
+progress back.
 
 [⭐ Star this repo](https://github.com/FreemindTrader/coursera-offline-platform/stargazers)
 if you ever wished you could keep learning on a plane, on a train, or on a bad-connection day.
@@ -15,6 +17,7 @@ if you ever wished you could keep learning on a plane, on a train, or on a bad-c
 [![Python](https://img.shields.io/badge/python-3.10%2B-blue)](pyproject.toml)
 [![React](https://img.shields.io/badge/frontend-React%2019-61DAFB?logo=react)](offline_platform/frontend)
 [![FastAPI](https://img.shields.io/badge/backend-FastAPI-00948A?logo=fastapi)](offline_platform/backend)
+[![Android](https://img.shields.io/badge/app-Android%20APK-3DDC84?logo=android)](android/README.md)
 [![100% Local](https://img.shields.io/badge/network-after%20setup-none-red)](#privacy--legality)
 [![Stars](https://img.shields.io/github/stars/FreemindTrader/coursera-offline-platform?style=social)](https://github.com/FreemindTrader/coursera-offline-platform/stargazers)
 
@@ -37,13 +40,15 @@ You paid for the course. Coursera keeps it behind a login, a connection and a br
 **Coursera Offline Platform** gives it back to you:
 
 - ✈️ **Learn anywhere** — airplane mode, road trips, dead-zone weekends. Every lecture,
-  reading and subtitle lives on your disk, not on a CDN.
+  reading and subtitle lives on your disk, not on a CDN — on your computer **and on your
+  phone** with the Android app.
 - 📺 **A real learning interface** — not a folder of MP4s. Browse courses the way Coursera
   does: modules, lesson groups, type badges, completion ticks.
 - 🔁 **Resume exactly where you stopped** — per-lesson progress and completion are stored in
   SQLite. Close the laptop, come back tomorrow, click **Continue learning**.
-- 🚫 **Zero tracking, zero cloud** — the server binds to `127.0.0.1` only. Nothing leaves your
-  machine after setup. No account, no telemetry, no ads.
+- 🚫 **Zero tracking, zero cloud** — no account, no telemetry, no ads. On your LAN no key
+  is needed at all; remote access uses a device **private key** instead of a username and
+  password (see [LAN vs remote access](#access-model-lan-vs-remote)).
 - 🛡️ **Honest by design** — content Coursera locks is shown at its online position and clearly
   labelled, never faked. Quiz questions render for self-review; answer keys are never invented.
 
@@ -60,6 +65,7 @@ You paid for the course. Coursera keeps it behind a login, a connection and a br
 | ⬇️ | **Download manager** | Paste a Coursera URL, watch live logs, get automatic import when the download finishes |
 | 🕵️ | **Completeness audit** | Every outline item classified (`COMPLETE` / `PARTIAL` / `MISSING` / `UNSUPPORTED` / `ACCESS-RESTRICTED`) so nothing silently disappears |
 | 🎞️ | **Media library export** | Export courses as Jellyfin/Plex-style shows: course = season, lesson = episode, with posters and NFO metadata |
+| 📱 | **Android companion app** | Native APK (Kotlin + Compose): selective course sync to the phone, offline playback with subtitles, progress synced back; keyless on your LAN, device-key authentication for remote |
 
 ## See it in action
 
@@ -101,6 +107,10 @@ powershell -ExecutionPolicy Bypass -File offline_platform\Start-OfflineCoursera.
 The launcher builds the web UI the first time, starts the backend on
 `http://127.0.0.1:8000` and opens your browser. Click **Scan local Coursera library** and
 your archive becomes a course library.
+
+> Want it available to every device in your home, including the Android app? Skip the
+> local launcher and deploy the **Docker installation** on an always-on machine — see
+> [Docker installation](#docker-installation--the-always-on-server-as-implemented).
 
 ### Getting the cookies
 
@@ -164,11 +174,19 @@ Coursera ──(cookies)──► dl_coursera downloader ──► C:/Coursera/A
                                                      │  real files: MP4 · SRT · HTML · MP3
                                                      ▼
                               ┌──────────────────────────────┐
-                              │  Offline Platform (127.0.0.1)│
+                              │  Offline Platform server     │
                               │  FastAPI + SQLite + React UI │
                               └──────────────────────────────┘
-                                                     │
-                                    browse · play · resume · quiz · search
+                                │                        │
+              LAN · no key      │                        │  remote · device private key
+              (no username,     │                        │  (signed challenges, no
+               no password)     │                        │   username, no password)
+                                ▼                        ▼
+                  ┌────────────────────────┐   ┌────────────────────────┐
+                  │ Browser on your LAN    │   │ Android app (APK)      │
+                  │ browse · play · resume │   │ sync courses · offline │
+                  │ quiz · search          │   │ playback · sync progress│
+                  └────────────────────────┘   └────────────────────────┘
 ```
 
 The platform **never modifies your archive** — it reads it, indexes it into a local database
@@ -184,12 +202,142 @@ quizzes, peer reviews, external labs) appears at its online position and is labe
 - `IBM AI Enterprise Workflow` — 6 courses, 304 outline entries, exact parity
 - `IBM RAG and Agentic AI` — 10 courses, 418 outline entries, exact parity
 
+## Docker installation — the always-on server (as implemented)
+
+The production deployment runs the whole platform — FastAPI API, built React UI and the
+`dl_coursera` downloader — as **one Docker container** on an always-on server (NAS), so
+your courses are available to every device on your home network, 24/7. This is exactly
+how this project runs in production.
+
+### 1. Prepare the server directories
+
+SSH into the server and create the persistent storage next to the repo clone:
+
+```bash
+ssh <nas-admin>@<server-ip>
+sudo mkdir -p /volume1/docker/00-Docker/coursera-offline/{library,appdata,src}
+cd /volume1/docker/00-Docker/coursera-offline/src
+git clone https://github.com/FreemindTrader/coursera-offline-platform.git .
+```
+
+| Server directory | Mounted at (container) | Holds |
+|---|---|---|
+| `…/coursera-offline/library` | `/data/library` | Course archive (`Archive/`), Jellyfin export |
+| `…/coursera-offline/appdata` | `/data/app` | SQLite DB (`platform.db`), settings, logs, `CourseraCookies.txt` |
+
+### 2. Copy in your library and cookies
+
+Copy every course/specialization folder of your library root into the `library` share,
+and your Coursera cookies into `appdata/CourseraCookies.txt` (the downloader needs them
+to fetch new courses). Do **not** copy a workstation `platform.db` into `appdata` — a
+fresh container database imports the library automatically on first scan.
+
+### 3. Start the container
+
+```bash
+sudo docker compose -f offline_platform/docker/docker-compose.yml up -d --build
+sudo docker logs -f coursera-offline-platform
+```
+
+The committed compose file wires everything: port `8484:8000`, the two bind mounts,
+`COURSERA_LIBRARY_ROOT=/data/library`, `OFFLINE_PLATFORM_DATA=/data/app`,
+`COURSERA_COOKIES_PATH=/data/app/CourseraCookies.txt`, device-key authentication
+(`OFFLINE_PLATFORM_DEVICE_AUTH=1`) and a `/api/health` healthcheck. New downloads made
+from the web UI land in `/data/library/Archive/<slug>` inside the mounted volume.
+
+### 4. Verify
+
+```bash
+curl http://<server-ip>:8484/api/health      # {"database": true, ...}
+docker ps                                    # STATUS: Up (healthy)
+```
+
+Open `http://<server-ip>:8484` from any browser on the LAN — no login, no key needed
+(see [Access model](#access-model-lan-vs-remote)).
+
+> 📘 Full NAS walkthrough — directory layout, robocopy examples for moving an existing
+> Windows library onto the NAS, and a verification checklist — lives in
+> [offline_platform/docker/README.md](offline_platform/docker/README.md).
+
+## Android companion app (APK)
+
+A native Android client (Kotlin + Jetpack Compose + Material 3 + Media3 ExoPlayer)
+syncs selected courses from the platform server to your phone for fully offline study —
+no Coursera login on the phone, no cookies, ever.
+
+- **Selective sync** — pick individual lessons or whole modules, "Videos only" toggle;
+  subtitles are fetched automatically with each video. The whole library is never
+  downloaded without your say-so.
+- **Robust download engine** — WorkManager queue with per-file cancel/retry/delete,
+  HTTP Range resume with validator checks (206 + `If-Range` — no corrupt appends),
+  atomic `.part` → final rename, insufficient-space guard. **On your home Wi-Fi/LAN all
+  queued files download in parallel at full speed**; the concurrency setting governs
+  only cellular/remote transfers.
+- **Offline playback** — local MP4 with local VTT subtitles, resume position, 10s seek
+  controls, landscape support; readings render offline in a sandboxed WebView with
+  JavaScript disabled.
+- **Progress round-trip** — progress recorded offline is queued on-device and
+  reconciled with the server on reconnect (completion preserved, newer timestamp wins),
+  so phone and web stay in sync.
+- **Device-key authentication** — on the LAN the app connects like a browser; for
+  remote access it pairs once and then signs challenges automatically — no username,
+  no password (see [Access model](#access-model-lan-vs-remote)).
+
+**Install:** grab the debug APK from
+`android/app/build/outputs/apk/debug/app-debug.apk` (build it yourself below — the
+release APK is built the same way with signing), allow "install from this source", then
+point it at your server in **Settings → Server URL** (e.g. `http://10.86.12.88:8484`)
+and tap **Test Connection**.
+
+**Build it yourself** (JDK 17 + Android SDK API 34, or just open `android/` in Android
+Studio and press Run):
+
+```bash
+cd android
+./gradlew :app:assembleDebug          # Windows: gradlew.bat :app:assembleDebug
+./gradlew :app:testDebugUnitTest      # JVM unit tests
+```
+
+Full app documentation: [android/README.md](android/README.md).
+
+## Access model — LAN vs remote
+
+| | On your LAN / intranet | Remote (away from home) |
+|---|---|---|
+| **Browser** | Just open `http://<server-ip>:8484` — **no key, no login, no password** | Device key required (pair a device first) |
+| **Android app** | Connects exactly like a browser — enter the server URL, done | Pair once on the LAN, then sign-in is automatic forever |
+| **What authenticates you** | Your position on the trusted private network | A per-device **private key** (SSH-style: server issues a challenge, the device signs it) |
+
+How the device key works:
+
+1. **Pair on the LAN, once.** In the Android app (Settings → Device key pairing →
+   **Pair with server**) while on the same Wi-Fi as the server. The server generates a
+   private key and transfers it to the device over the trusted LAN. That is the only
+   moment trust is established — there is no username or password anywhere in the flow.
+2. **Go remote.** Away from home (cellular, another network), the server rejects
+   unauthenticated requests. The paired device transparently requests a challenge,
+   signs it with its private key and gets a session — you never notice, and you never
+   type credentials.
+3. **Revoke anytime.** Remove the device on the server or tap **Remove key** in the
+   app; the key stops working immediately.
+
+LAN clients stay keyless by design (`OFFLINE_PLATFORM_DEVICE_AUTH_LAN_TRUST=1`, the
+compose default): anyone on your private home network can browse and learn without
+setup, exactly like a household media server. Set the flag to `0` if you want the key
+enforced on the LAN too — the trade-off is that the web browser cannot sign challenges
+yet, so LAN browsers would need pairing support first.
+
+
 ## Privacy & legality
 
 - 🔒 **Cookies are used only to talk to Coursera.** They are never displayed, logged or
   uploaded. All content is stored on your disk.
-- 🏠 **Loopback only.** The server binds `127.0.0.1` and has no authentication — do not expose
-  the port to a network.
+- 🏠 **Your network, your rules.** Run the server loopback-only on a laptop, or deploy it
+  on your own NAS/server with Docker for whole-home access. LAN clients need no key;
+  remote clients authenticate with a per-device private key — never a username/password
+  pair. Never port-forward the raw port to the WAN unprotected.
+- 🍪 **No Coursera credentials on your phone.** The Android app talks only to your own
+  server and never touches Coursera cookies or admin endpoints.
 - ⚖️ **For personal offline study of content you have lawful access to.** No DRM is
   circumvented; the downloader uses the same streams your browser plays. Please respect the
   [Coursera Terms of Use](https://www.coursera.org/about/terms) and never redistribute
@@ -219,6 +367,15 @@ playback is a bonus.
 </details>
 
 <details>
+<summary><b>How do I watch on my phone?</b></summary>
+Install the <a href="#android-companion-app-apk">Android app</a> (APK), point it at your
+server's URL while on the home Wi-Fi, select the lessons you want and tap <b>Sync Selected
+to Phone</b>. On the LAN no key is needed; when you later leave home, pair the device once
+on the LAN and it keeps working remotely via its device key — no username or password.
+Downloaded lessons play in airplane mode and your progress syncs back when you reconnect.
+</details>
+
+<details>
 <summary><b>Where is my data?</b></summary>
 Downloads live in your archive directory (default <code>C:/Coursera/Archive</code>); platform
 state lives in <code>offline_platform/backend/data/platform.db</code>. Both are yours to
@@ -239,6 +396,8 @@ This project ships with its own test evidence:
 - **104 downloader tests** — completeness audit, media export, NFO generation, CLI
 - **66 platform tests** — importer parity against real archives, APIs, progress, media
 - **12 frontend tests** — grouping, players, quiz rendering
+- **Android JVM unit tests** — lane policy, download selection, progress reconciliation,
+  URL security policy; APK built and exercised against the live server
 - **End-to-end suite** — blocks every non-local network request and asserts `blocked == []`
 - **Real case study** — a complete 10-course Professional Certificate: 358 tasks, 3.84 GiB,
   110 episodes exported, FFprobe-verified ([report](COURSERA_IBM_CERTIFICATE_REPORT.md))
@@ -256,7 +415,10 @@ This project ships with its own test evidence:
 
 ## Roadmap
 
-- [ ] Authentication for LAN access
+- [x] Device-key authentication for remote access (LAN stays keyless by default)
+- [x] Android companion app (APK): offline sync, playback, progress round-trip
+- [x] LAN full-speed parallel downloads in the Android app
+- [ ] Web-browser support for device-key challenges (today only the app can sign)
 - [ ] Dark mode and keyboard-only navigation
 - [ ] Playlist-style continuous playback
 - [ ] Linux/macOS launcher scripts
