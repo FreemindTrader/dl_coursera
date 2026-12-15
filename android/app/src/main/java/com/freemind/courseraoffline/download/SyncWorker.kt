@@ -75,31 +75,45 @@ class SyncWorker(
             // Batched progress reporting so the Downloads screen shows real bytes
             // instead of a permanent "pending…" (>=256 KB or >=5% delta).
             var lastReported = 0L
-            val result = downloader.download(
-                remotePath = current.remotePath,
-                destination = destination,
-                existingPart = part,
-                existingEtag = current.etag,
-                existingLastModified = current.lastModified,
-                isCancelled = {
-                    // Reflect per-item cancellation while running.
-                    kotlinx.coroutines.runBlocking { dao.resource(current.resourceId)?.state } != ResourceState.RUNNING
-                },
-                onProgress = { done, total ->
-                    if (total > 0 && (done - lastReported >= 256 * 1024 || done * 100 / total != lastReported * 100 / maxOf(total, 1L))) {
-                        lastReported = done
-                        kotlinx.coroutines.runBlocking {
-                            dao.resource(current.resourceId)?.let {
-                                if (it.state == ResourceState.RUNNING) {
-                                    dao.upsertResource(
-                                        it.copy(bytesTotal = total, bytesDownloaded = done, updatedAt = System.currentTimeMillis())
-                                    )
+            // The NAS serves many concurrent crawler jobs and occasionally drops a
+            // connection mid-stream ("unexpected end of stream"). Range resume makes
+            // retries cheap, so retry transient transfer failures before giving up.
+            var download: FileDownloader.Result? = null
+            for (attempt in 1..MAX_TRANSFER_ATTEMPTS) {
+                try {
+                    download = downloader.download(                        remotePath = current.remotePath,
+                        destination = destination,
+                        existingPart = part,
+                        existingEtag = current.etag,
+                        existingLastModified = current.lastModified,
+                        isCancelled = {
+                            // Reflect per-item cancellation while running.
+                            kotlinx.coroutines.runBlocking { dao.resource(current.resourceId)?.state } != ResourceState.RUNNING
+                        },
+                        onProgress = { done, total ->
+                            if (total > 0 && (done - lastReported >= 256 * 1024 || done * 100 / total != lastReported * 100 / maxOf(total, 1L))) {
+                                lastReported = done
+                                kotlinx.coroutines.runBlocking {
+                                    dao.resource(current.resourceId)?.let {
+                                        if (it.state == ResourceState.RUNNING) {
+                                            dao.upsertResource(
+                                                it.copy(bytesTotal = total, bytesDownloaded = done, updatedAt = System.currentTimeMillis())
+                                            )
+                                        }
+                                    }
                                 }
                             }
-                        }
-                    }
-                },
-            )
+                        },
+                    )
+                    break
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: java.io.IOException) {
+                    if (attempt == MAX_TRANSFER_ATTEMPTS) throw e
+                    kotlinx.coroutines.delay(RETRY_DELAY_MS * attempt)
+                }
+            }
+            val result = download ?: throw java.io.IOException("download produced no result")
             dao.upsertResource(
                 current.copy(
                     state = ResourceState.DONE,
@@ -200,6 +214,8 @@ class SyncWorker(
     companion object {
         const val UNIQUE_NAME = "content-sync"
         private const val NOTIFICATION_ID = 42
+        private const val MAX_TRANSFER_ATTEMPTS = 3
+        private const val RETRY_DELAY_MS = 2_000L
 
         /** Enqueue (or replace) the content sync run. */
         fun enqueue(context: Context, requireWifi: Boolean) {
