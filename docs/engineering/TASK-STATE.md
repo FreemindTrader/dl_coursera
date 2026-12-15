@@ -1009,6 +1009,12 @@ single location; never copy it into repositories, logs or transcripts).
 - Container verified: `cryptography 51.0.1` installed, `OFFLINE_PLATFORM_DEVICE_AUTH=1`.
 - Live API: `/api/health` 200 with **95 courses / 5833 lessons** (DB intact across
   the rebuild), `/api/device/devices` 200, `/api/library/courses` 200 (LAN bypass).
+- LAN browser exemption re-confirmed at the owner's request: tokenless requests to
+  `/`, `/api/library/courses`, `/api/library/programs`, `/api/settings`,
+  `/api/downloads` all return 200 from the workstation, and a Playwright headless
+  Chromium against `http://10.86.12.88:8484` renders the full dashboard
+  (specializations, Coursera connected sidebar) with no auth errors — same-network
+  browsers never need a device key.
 
 ### Emulator acceptance against the live NAS
 
