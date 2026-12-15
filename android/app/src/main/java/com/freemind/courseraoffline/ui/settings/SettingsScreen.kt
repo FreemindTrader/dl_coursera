@@ -116,8 +116,13 @@ fun SettingsScreen(container: AppContainer) {
         )
 
         Text(
-            "Download concurrency: ${settings.concurrency}",
+            "Download concurrency (cellular/remote): ${settings.concurrency}",
             style = MaterialTheme.typography.bodyMedium,
+        )
+        Text(
+            "On the same Wi-Fi/LAN as the server all files download in parallel at full speed.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             for (value in 1..4) {

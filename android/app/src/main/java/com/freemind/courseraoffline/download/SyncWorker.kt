@@ -3,6 +3,8 @@ package com.freemind.courseraoffline.download
 import android.app.Notification
 import android.content.Context
 import android.content.pm.ServiceInfo
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.os.Build
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
@@ -39,15 +41,25 @@ class SyncWorker(
 
     override suspend fun doWork(): Result {
         val appSettings = settings.current()
-        val semaphore = Semaphore(appSettings.concurrency)
         // Recovery: rows left RUNNING by a previous run that was cancelled or killed
         // would never be picked up again (only QUEUED is processed).
-        val stuckRunning = dao.downloadsFlow().first().filter { it.state == ResourceState.RUNNING }
+        val snapshot = dao.downloadsFlow().first()
+        val stuckRunning = snapshot.filter { it.state == ResourceState.RUNNING }
         if (stuckRunning.isNotEmpty()) {
             dao.upsertResources(stuckRunning.map { it.copy(state = ResourceState.QUEUED, updatedAt = System.currentTimeMillis()) })
         }
-        val queue = dao.downloadsFlow().first().filter { it.state == ResourceState.QUEUED }
+        val queue = snapshot.filter { it.state == ResourceState.QUEUED }
         if (queue.isEmpty()) return Result.success()
+
+        // LAN full speed: on unmetered Wi-Fi or with a private-address server, every
+        // queued file transfers in parallel (10 Gb fibre + Wi-Fi 6 make a small lane
+        // cap pure waste); the user concurrency setting governs remote transfers.
+        val lanes = if (DownloadLanes.fullSpeed(appSettings.serverUrl, isUnmeteredNetwork())) {
+            maxOf(1, queue.size)
+        } else {
+            appSettings.concurrency
+        }
+        val semaphore = Semaphore(lanes)
 
         setForeground(createForegroundInfo(queue.size))
         val downloader = FileDownloader(
@@ -64,6 +76,14 @@ class SyncWorker(
             }.awaitAll()
         }
         return Result.success()
+    }
+
+    private fun isUnmeteredNetwork(): Boolean {
+        val manager = applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+            ?: return false
+        val network = manager.activeNetwork ?: return false
+        val capabilities = manager.getNetworkCapabilities(network) ?: return false
+        return capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
     }
 
     private suspend fun process(resource: com.freemind.courseraoffline.data.db.ResourceEntity, downloader: FileDownloader, baseUrl: String) {
