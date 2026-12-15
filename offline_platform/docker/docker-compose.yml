@@ -23,6 +23,10 @@ services:
       # Downloader cookies must be present here for course downloads to work.
       COURSERA_COOKIES_PATH: /data/app/CourseraCookies.txt
       DL_COURSERA_PYTHON: /usr/local/bin/python
+      # Device key authentication: remote (non-LAN) clients must present a
+      # paired-device session token (Authorization: Device <token>). LAN clients
+      # bypass while OFFLINE_PLATFORM_DEVICE_AUTH_LAN_TRUST defaults to 1.
+      OFFLINE_PLATFORM_DEVICE_AUTH: "1"
     volumes:
       # Course archive (Archive/, Jellyfin/ media) — persistent NAS storage.
       - /volume1/docker/00-Docker/coursera-offline/library:/data/library
