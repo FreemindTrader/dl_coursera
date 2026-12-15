@@ -88,4 +88,16 @@ interface CourseraApi {
         @Path("slug") slug: String,
         @Query("type") type: String = "course",
     ): ResponseBody
+
+    // ---- Device key authentication -------------------------------------------
+
+    /** LAN-only pairing: server generates the key pair and transfers the private key once. */
+    @POST("api/device/pair")
+    suspend fun pairDevice(@Body payload: DevicePairIn): DevicePairOut
+
+    @POST("api/device/challenge")
+    suspend fun deviceChallenge(@Body payload: DeviceChallengeIn): DeviceChallengeOut
+
+    @POST("api/device/verify")
+    suspend fun deviceVerify(@Body payload: DeviceVerifyIn): DeviceVerifyOut
 }

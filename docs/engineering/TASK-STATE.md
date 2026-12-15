@@ -926,3 +926,62 @@ State: `INTEGRATION VERIFIED` on the emulator. Commit `da35bff`
   propagates unchanged. Re-run on the emulator: previously FAILED files
   completed, `DONE=18 (178.6 MB), RUNNING=2, FAILED=0` and the app stayed
   alive with no AndroidRuntime entries.
+
+## 2026-12-15 — Device key authentication (owner request: pair on LAN, no user/password remotely)
+
+State: `INTEGRATION VERIFIED` on the emulator against a locally enforced backend.
+Branch `feature/coursera-dl-gui-downloader`, commits on top of `2334c92`, local only.
+
+### What was built
+
+- **Backend** (`offline_platform/backend`): `services/device_pairing.py` +
+  `api/routes_device.py` + `Device`/`DeviceSession` models. `POST /api/device/pair`
+  is private-LAN-gated (HTTP 403 otherwise) and generates an ECDSA P-256 key pair
+  per device — only the public key is stored; the private key is transferred once.
+  `POST /api/device/challenge` (single-use 120 s nonce) and
+  `POST /api/device/verify` (signature over the nonce → bearer session token,
+  sha256-hashed in `device_sessions`, default TTL 720 h).
+  `GET /api/device/devices` / `DELETE /api/device/{id}` are LAN-only revocation.
+- **Enforcement**: `device_auth_guard` dependency on all guarded API routers. Inactive
+  unless `OFFLINE_PLATFORM_DEVICE_AUTH=1`; with `OFFLINE_PLATFORM_DEVICE_AUTH_LAN_TRUST=1`
+  (default) loopback/private clients bypass, remote clients require
+  `Authorization: Device <token>`. `/api/health` and `/api/device/*` stay open.
+- **Android**: `DeviceAuthSigner` (pure JVM, `SHA256withECDSA` over PKCS#8),
+  `DeviceKeyStore` (DataStore: device id/name/private key/token+expiry),
+  `DeviceAuthClient` (pair/challenge/verify, all network work on `Dispatchers.IO`),
+  `DeviceAuthInterceptor` (attaches the token; one automatic re-auth on 401),
+  wired into `AppContainer.authedClient`/`downloadClient` (Retrofit, SyncWorker
+  downloads, subtitle companions, ReadingScreen fetches). Settings gained a
+  "Device key pairing" section (Pair with server / Remove key / status).
+  `network_security_config` now also allows cleartext to `10.0.2.2` (emulator host
+  alias, development only).
+- Python backend needs `cryptography>=42` (added to requirements.txt; install into
+  the NAS deployment venv on next deploy).
+
+### Evidence
+
+- Backend: `python -m unittest discover -s tests` → **122 tests OK** (incl. 10 new
+  `tests/test_device_auth.py`: LAN gating, key transferred once, roundtrip +
+  single-use nonce + wrong key 401, revocation, pairing limit, enforcement
+  matrix). Env note: backend tests run in a fresh `.venv` inside
+  `offline_platform/backend` (system Python 3.14 lacks the deps).
+- Android: `:app:assembleDebug` + `:app:testDebugUnitTest` exit 0 (4 new signer
+  tests: roundtrip, message sensitivity, tamper rejection, CRLF PEM tolerance).
+- **Live integration (enforcement ON, LAN trust OFF, so every request needs a
+  token)**, server log verbatim: `GET /api/library/courses/20 401` →
+  `POST /api/device/pair 200` → `GET /api/settings 401` →
+  `POST /api/device/challenge 200` → `POST /api/device/verify 200` →
+  `GET /api/settings 200` → `GET /api/library/programs 200` →
+  `GET /api/coursera/enrolled 200` → poster/download calls 200. The UI showed
+  "Paired (device 1) — private key stored on this phone". This proves the
+  cross-language signature compatibility (Android `java.security` → Python
+  `cryptography`).
+- Integration defect found and fixed during acceptance: the pairing/verify calls
+  initially ran on the main thread (`NetworkOnMainThreadException`); all
+  `DeviceAuthClient` network work now runs on `Dispatchers.IO`.
+
+### Still open
+
+- NAS deployment must install `cryptography` and set `OFFLINE_PLATFORM_DEVICE_AUTH=1`
+  to switch enforcement on; the phone must pair once over the same Wi-Fi first.
+- Publish-repo sync of both the manifest fix and this feature is pending.

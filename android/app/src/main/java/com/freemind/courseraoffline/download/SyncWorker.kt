@@ -19,6 +19,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import okhttp3.OkHttpClient
 import java.io.File
 
 /**
@@ -31,6 +32,7 @@ class SyncWorker(
     private val db: AppDatabase,
     private val files: FileLayout,
     private val settings: SettingsStore,
+    private val httpClient: OkHttpClient = DownloadQueue.defaultClient(),
 ) : CoroutineWorker(context, params) {
 
     private val dao get() = db.courseDao()
@@ -49,7 +51,7 @@ class SyncWorker(
 
         setForeground(createForegroundInfo(queue.size))
         val downloader = FileDownloader(
-            client = DownloadQueue.defaultClient(),
+            client = httpClient,
             baseUrl = appSettings.serverUrl,
             onProgress = { done, total -> /* per-resource updates are written in process() */ },
         )
@@ -159,7 +161,7 @@ class SyncWorker(
         result: FileDownloader.Result,
     ) {
         if (resource.kind != "video") return
-        val client = DownloadQueue.defaultClient()
+        val client = httpClient
         val now = System.currentTimeMillis()
         try {
             val response = client.newCall(

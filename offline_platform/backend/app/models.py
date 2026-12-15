@@ -179,3 +179,36 @@ class Setting(Base):
 
     key: Mapped[str] = mapped_column(String(120), primary_key=True)
     value: Mapped[str] = mapped_column(Text, default='')
+
+
+class Device(Base):
+    """A paired client holding the private half of a server-generated ECDSA key pair."""
+
+    __tablename__ = 'devices'
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(String(120), default='')
+    public_key_pem: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[dt.datetime] = mapped_column(DateTime, default=_utcnow)
+    last_used_at: Mapped[dt.datetime | None] = mapped_column(DateTime, nullable=True)
+    revoked: Mapped[bool] = mapped_column(Boolean, default=False)
+
+    sessions: Mapped[list['DeviceSession']] = relationship(
+        back_populates='device', cascade='all, delete-orphan'
+    )
+
+
+class DeviceSession(Base):
+    """A bearer token issued after a successful challenge-signature verification."""
+
+    __tablename__ = 'device_sessions'
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    device_id: Mapped[int] = mapped_column(
+        ForeignKey('devices.id', ondelete='CASCADE'), index=True
+    )
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    created_at: Mapped[dt.datetime] = mapped_column(DateTime, default=_utcnow)
+    expires_at: Mapped[dt.datetime] = mapped_column(DateTime)
+
+    device: Mapped[Device] = relationship(back_populates='sessions')

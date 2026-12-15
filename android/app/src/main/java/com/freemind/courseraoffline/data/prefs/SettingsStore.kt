@@ -10,7 +10,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
-private val Context.dataStore by preferencesDataStore(name = "settings")
+// Shared by SettingsStore and DeviceKeyStore; must stay a single instance per file.
+internal val Context.dataStore by preferencesDataStore(name = "settings")
 
 data class AppSettings(
     val serverUrl: String,

@@ -5,13 +5,15 @@ import os
 from contextlib import asynccontextmanager
 from pathlib import Path
 
+from fastapi import Depends
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import config
-from .api import health, routes_auth, routes_coursera, routes_downloads, routes_library, routes_media, routes_progress, routes_settings
+from .api import health, routes_auth, routes_coursera, routes_device, routes_downloads, routes_library, routes_media, routes_progress, routes_settings
+from .api.routes_device import device_auth_guard
 from .database import SessionLocal, init_db
 from .models import Course
 
@@ -75,14 +77,19 @@ def create_app() -> FastAPI:
         allow_headers=['*'],
     )
 
+    # Device-key auth guard: no-op unless OFFLINE_PLATFORM_DEVICE_AUTH=1; LAN clients
+    # bypass it while LAN trust is enabled (see routes_device.device_auth_guard).
+    guard = [Depends(device_auth_guard)]
+
     app.include_router(health.router)
-    app.include_router(routes_library.router)
-    app.include_router(routes_media.router)
-    app.include_router(routes_progress.router)
-    app.include_router(routes_settings.router)
-    app.include_router(routes_downloads.router)
-    app.include_router(routes_coursera.router)
-    app.include_router(routes_auth.router)
+    app.include_router(routes_library.router, dependencies=guard)
+    app.include_router(routes_media.router, dependencies=guard)
+    app.include_router(routes_progress.router, dependencies=guard)
+    app.include_router(routes_settings.router, dependencies=guard)
+    app.include_router(routes_downloads.router, dependencies=guard)
+    app.include_router(routes_coursera.router, dependencies=guard)
+    app.include_router(routes_auth.router, dependencies=guard)
+    app.include_router(routes_device.router)
 
     assets_dir = config.FRONTEND_DIST / 'assets'
     if assets_dir.is_dir():

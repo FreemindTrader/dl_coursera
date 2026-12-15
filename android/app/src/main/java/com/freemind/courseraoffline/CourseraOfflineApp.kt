@@ -5,7 +5,10 @@ import androidx.work.Configuration
 import androidx.work.ListenableWorker
 import androidx.work.WorkerParameters
 import com.freemind.courseraoffline.data.api.CourseraApi
+import com.freemind.courseraoffline.data.auth.DeviceAuthClient
+import com.freemind.courseraoffline.data.auth.DeviceAuthInterceptor
 import com.freemind.courseraoffline.data.db.AppDatabase
+import com.freemind.courseraoffline.data.prefs.DeviceKeyStore
 import com.freemind.courseraoffline.data.prefs.SettingsStore
 import com.freemind.courseraoffline.data.repo.FileLayout
 import com.freemind.courseraoffline.data.repo.LibraryRepository
@@ -26,6 +29,25 @@ class AppContainer(private val app: Application) {
     val db: AppDatabase = AppDatabase.build(app)
     val files = FileLayout(app)
     val downloadQueue = DownloadQueue(db, files, settings)
+    val deviceKeys = DeviceKeyStore(app)
+
+    val deviceAuth = DeviceAuthClient(deviceKeys) { settings.current().serverUrl }
+
+    /** HTTP client used for every NAS call; attaches/renews the device session token. */
+    val authedClient: OkHttpClient by lazy {
+        OkHttpClient.Builder()
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(30, TimeUnit.SECONDS)
+            .addInterceptor(DeviceAuthInterceptor(deviceAuth))
+            .build()
+    }
+
+    /** Download client with the same device auth (used by SyncWorker/FileDownloader). */
+    val downloadClient: OkHttpClient by lazy {
+        DownloadQueue.defaultClient().newBuilder()
+            .addInterceptor(DeviceAuthInterceptor(deviceAuth))
+            .build()
+    }
 
     private val json = Json {
         ignoreUnknownKeys = true
@@ -40,13 +62,9 @@ class AppContainer(private val app: Application) {
     suspend fun api(): CourseraApi {
         val url = settings.current().serverUrl
         cachedApi?.let { (cached, api) -> if (cached == url) return api }
-        val client = OkHttpClient.Builder()
-            .connectTimeout(15, TimeUnit.SECONDS)
-            .readTimeout(30, TimeUnit.SECONDS)
-            .build()
         val api = Retrofit.Builder()
             .baseUrl(ensureTrailingSlash(url))
-            .client(client)
+            .client(authedClient)
             .addConverterFactory(json.asConverterFactory("application/json".toMediaType()))
             .build()
             .create(CourseraApi::class.java)
@@ -97,6 +115,7 @@ class CourseraOfflineApp : Application(), Configuration.Provider {
                         container.db,
                         container.files,
                         container.settings,
+                        container.downloadClient,
                     )
                     else -> null
                 }

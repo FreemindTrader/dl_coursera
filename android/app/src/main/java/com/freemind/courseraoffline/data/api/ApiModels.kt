@@ -225,3 +225,44 @@ data class SettingsOut(
     @SerialName("download_reading_audio") val downloadReadingAudio: String = "false",
     @SerialName("playback_speed") val playbackSpeed: String = "1",
 )
+
+// ---- Device key authentication (pair once on LAN, sign challenges anywhere) ----
+
+@Serializable
+data class DevicePairIn(
+    val name: String = "",
+)
+
+@Serializable
+data class DevicePairOut(
+    @SerialName("device_id") val deviceId: Int,
+    val name: String = "",
+    @SerialName("private_key_pem") val privateKeyPem: String,
+    @SerialName("public_key_pem") val publicKeyPem: String = "",
+    @SerialName("created_at") val createdAt: String = "",
+)
+
+@Serializable
+data class DeviceChallengeIn(
+    @SerialName("device_id") val deviceId: Int,
+)
+
+@Serializable
+data class DeviceChallengeOut(
+    val nonce: String,
+    @SerialName("expires_in_seconds") val expiresInSeconds: Int = 120,
+)
+
+@Serializable
+data class DeviceVerifyIn(
+    @SerialName("device_id") val deviceId: Int,
+    val nonce: String,
+    @SerialName("signature_b64") val signatureB64: String,
+)
+
+@Serializable
+data class DeviceVerifyOut(
+    @SerialName("device_id") val deviceId: Int,
+    val token: String,
+    @SerialName("expires_at") val expiresAt: String = "",
+)

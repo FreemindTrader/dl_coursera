@@ -99,7 +99,7 @@ internal suspend fun loadOrCacheReading(container: AppContainer, lessonId: Int):
             null
         } ?: return@withContext ReadingState.Unavailable("No server configured.")
         try {
-            val client = OkHttpClient()
+            val client = container.authedClient
             val response = client.newCall(
                 okhttp3.Request.Builder()
                     .url(settings.serverUrl.trimEnd('/') + "/api/library/lessons/$lessonId/reading")

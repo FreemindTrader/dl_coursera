@@ -53,6 +53,17 @@ DEV_ORIGINS = [
     'http://localhost:8000',
 ]
 
+# Device key authentication (SSH-like pairing without username/password).
+# OFFLINE_PLATFORM_DEVICE_AUTH=1 makes API requests from non-LAN clients require a
+# valid device session token (Authorization: Device <token>); LAN clients bypass it
+# while OFFLINE_PLATFORM_DEVICE_AUTH_LAN_TRUST is 1. Pairing itself is always
+# restricted to private-network clients.
+DEVICE_AUTH_ENABLED = os.environ.get('OFFLINE_PLATFORM_DEVICE_AUTH', '0') == '1'
+DEVICE_AUTH_LAN_TRUST = os.environ.get('OFFLINE_PLATFORM_DEVICE_AUTH_LAN_TRUST', '1') == '1'
+DEVICE_SESSION_TTL_HOURS = int(os.environ.get('OFFLINE_PLATFORM_DEVICE_SESSION_TTL_HOURS', '720'))
+DEVICE_CHALLENGE_TTL_SECONDS = 120
+DEVICE_MAX_PAIRED = int(os.environ.get('OFFLINE_PLATFORM_DEVICE_MAX_PAIRED', '10'))
+
 
 def ensure_data_dir() -> Path:
     DATA_DIR.mkdir(parents=True, exist_ok=True)

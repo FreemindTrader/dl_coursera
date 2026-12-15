@@ -39,6 +39,15 @@ fun SettingsScreen(container: AppContainer) {
     var serverUrl by remember(settings.serverUrl) { mutableStateOf(settings.serverUrl) }
     var result by remember { mutableStateOf("") }
     var error by remember { mutableStateOf("") }
+    var deviceStatus by remember { mutableStateOf("…") }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        val credentials = container.deviceKeys.credentials()
+        deviceStatus = if (credentials != null) {
+            "Paired as \"${credentials.deviceName}\" (device ${credentials.deviceId})"
+        } else {
+            "Not paired"
+        }
+    }
 
     Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("Settings", style = MaterialTheme.typography.headlineMedium)
@@ -118,6 +127,8 @@ fun SettingsScreen(container: AppContainer) {
             }
         }
 
+        DevicePairingSection(container, deviceStatus, onDeviceStatus = { deviceStatus = it })
+
         Text(
             "Downloads are stored in app-private storage and survive restarts. " +
                 "Deleting content on the phone never deletes NAS content. " +
@@ -134,6 +145,57 @@ private fun SettingSwitch(label: String, checked: Boolean, onChange: (Boolean) -
         Text(label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
         Switch(checked = checked, onCheckedChange = onChange)
     }
+}
+
+@Composable
+private fun DevicePairingSection(
+    container: AppContainer,
+    status: String,
+    onDeviceStatus: (String) -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    var pairingError by remember { mutableStateOf("") }
+
+    Text("Device key pairing", style = MaterialTheme.typography.titleMedium)
+    Text(
+        status,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    if (pairingError.isNotEmpty()) {
+        Text(pairingError, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Button(onClick = {
+            scope.launch {
+                pairingError = ""
+                try {
+                    val deviceId = container.deviceAuth.pair(
+                        android.os.Build.MODEL.takeIf { it.isNotBlank() } ?: "phone"
+                    )
+                    onDeviceStatus("Paired (device $deviceId) — private key stored on this phone")
+                } catch (e: Exception) {
+                    pairingError = "Pairing failed: ${e.javaClass.simpleName}: " +
+                        "${e.message ?: "no detail"} " +
+                        "(pairing requires the same Wi-Fi/LAN as the server)"
+                }
+            }
+        }) { Text("Pair with server") }
+        Button(onClick = {
+            scope.launch {
+                pairingError = ""
+                container.deviceAuth.unpair()
+                onDeviceStatus("Not paired")
+            }
+        }) { Text("Remove key") }
+    }
+    Text(
+        "Pairing works on the same Wi-Fi/LAN only. The server transfers a private key " +
+            "to this phone once; afterwards this phone signs challenges automatically — " +
+            "no username or password is ever used.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
 }
 
 /** Enforce https for non-private hosts; never accept credentials in the URL. */

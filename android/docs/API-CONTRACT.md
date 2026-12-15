@@ -7,10 +7,30 @@ backend changes.
 
 ## Conventions
 - No authentication on library/progress endpoints; they are meant for a private LAN.
+  **Device key authentication (added 2026-12-15):** when the backend runs with
+  `OFFLINE_PLATFORM_DEVICE_AUTH=1`, requests from clients outside the trusted private
+  network must carry `Authorization: Device <token>` (see Device pairing below).
   The `/api/auth*` routes manage the *Coursera account*, not client authorization.
   Coursera cookies must never be fetched by or stored on the phone.
 - Timestamps are ISO-8601 UTC strings (e.g. `2026-12-14T18:13:23Z`).
 - Filesystem paths are never returned; only URLs and ids.
+
+## Device pairing (SSH-like key authentication, no username/password)
+- `POST /api/device/pair` `{name}` → `{device_id, name, private_key_pem, public_key_pem, created_at}`.
+  **Private-LAN clients only (HTTP 403 otherwise).** The server generates an ECDSA P-256
+  key pair per device, persists only the public key, and transfers the private key exactly
+  once. The client stores it app-privately (`DeviceKeyStore`).
+- `POST /api/device/challenge` `{device_id}` → `{nonce (64 hex chars), expires_in_seconds: 120}`.
+- `POST /api/device/verify` `{device_id, nonce, signature_b64}` → `{device_id, token, expires_at}`.
+  The nonce (UTF-8) is signed with `SHA256withECDSA` (DER, base64); single-use nonce;
+  success issues a session token valid for `OFFLINE_PLATFORM_DEVICE_SESSION_TTL_HOURS`
+  (default 720 h). Failed signature → 401; stale nonce → 400.
+- `GET /api/device/devices` → `[DeviceOut]` and `DELETE /api/device/{id}` → revoke — both LAN-only.
+- Enforcement: `OFFLINE_PLATFORM_DEVICE_AUTH=1` requires the token for all guarded API
+  routes from non-LAN clients; `OFFLINE_PLATFORM_DEVICE_AUTH_LAN_TRUST=1` (default)
+  keeps loopback/private-range clients exempt; `/api/health` and `/api/device/*` are always open.
+- Android client: `DeviceAuthClient` + `DeviceAuthInterceptor` attach/renew the token
+  transparently (one automatic challenge/verify roundtrip on HTTP 401).
 
 ## Catalog
 - `GET /api/health` → `HealthOut`
