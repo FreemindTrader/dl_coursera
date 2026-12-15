@@ -913,3 +913,16 @@ State: `INTEGRATION VERIFIED` on the emulator. Commit `da35bff`
   is not synced.
 - Full 110-file transfer completion and airplane-mode playback acceptance are
   still pending (multi-GB over Wi-Fi).
+
+### Follow-up: transient transfer failures now retried (`1607088`)
+
+- Emulator acceptance exposed a second defect: the NAS (running ~30 concurrent
+  crawler jobs) intermittently drops mid-stream connections; every drop
+  permanently FAILED the resource ("unexpected end of stream"), 10 rows in the
+  first minutes although a direct Range probe to the same endpoint returned a
+  healthy 206.
+- `SyncWorker.process` now retries each transfer up to 3 attempts (2 s / 4 s
+  backoff); Range + If-Range resume makes retries cheap. Cancellation
+  propagates unchanged. Re-run on the emulator: previously FAILED files
+  completed, `DONE=18 (178.6 MB), RUNNING=2, FAILED=0` and the app stayed
+  alive with no AndroidRuntime entries.
